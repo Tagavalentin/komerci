@@ -26,9 +26,11 @@ npx skills add app/skills
 
 ## Working Notes
 
-- Use `app dev` as the default local development command when you need the local App backend. It can run the backend and frontend together.
-- When docs or code mention the frontend being started automatically, that usually means the App project config includes `site.serveCommand`, for example `"serveCommand": "npm run dev"` in `app/config.jsonc`.
-- Use `npm run dev` only for frontend-only work against the hosted App backend.
-- Prefer the existing App CLI workflow over adding new npm scripts for App-specific tasks.
-- Reuse the existing SDK client and Vite plugin patterns before adding new App integration paths.
-- Run the relevant checks from `package.json` before finishing code changes.
+- **Backend local** : Express + MySQL dans `server/` (voir README). Le frontend ne dépend plus de App : `src/api/client.js` remplace `@app/sdk` en gardant la même surface (`app.entities`, `app.auth`, `app.functions`).
+- **Dev** : 3 processus — MySQL, `cd server && npm run dev` (API :3001), `npm run dev` (Vite, proxy `/api` → :3001). Ne jamais lancer le frontend seul sans l'API : toutes les données passeront par `/api`.
+- **Auth** : JWT dans `localStorage('token')` ; les routes `/api/apps/:appId/auth/*` et `/api/apps/public/login-info/*` sont conservées pour compatibilité avec `src/lib/authMfaFlow.js` (MFA non implémentée, `mfa_policy: 'none'`).
+- **Emails** : `server/mailer.js` logue en console ; brancher SMTP ici pour l'activer.
+- **Uploads** : `POST /api/upload` (multer) → `server/uploads`, servi sous `/api/uploads`.
+- **Entités** : stockées en JSON dans la table `records` ; les RLS des `app/entities/*.jsonc` sont reproduites dans `server/entities.js` (`ENTITIES`).
+- **Config** : `server/.env` (gitignoré) — voir `server/.env.example`.
+- Run the relevant checks from `package.json` before finishing code changes (`lint`, `typecheck`, `build`).
