@@ -47,9 +47,9 @@ export default function OrderDetailSheet({ order, open, onOpenChange, onUpdated 
         order_id: order.id,
         statut,
       });
-      onUpdated?.(response.data.order);
+      onUpdated?.(response.order);
     } catch (e) {
-      setError(e?.response?.data?.error || 'Le changement de statut a échoué.');
+      setError(e?.data?.error || e?.message || 'Le changement de statut a échoué.');
     } finally {
       setUpdating(null);
     }
