@@ -33,9 +33,9 @@ export default function PaymentSandbox({ references, total, onPaid }) {
         expiration: card.expiration,
         cvc: card.cvc,
       });
-      onPaid(response.data);
+      onPaid(response);
     } catch (e) {
-      setError(e?.response?.data?.error || "Le paiement n'a pas abouti.");
+      setError(e?.data?.error || e?.message || "Le paiement n'a pas abouti.");
     } finally {
       setSending(false);
     }

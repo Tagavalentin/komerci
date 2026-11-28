@@ -53,7 +53,7 @@ export default function SellerProducts() {
       base44.entities.Category.list(),
     ]);
     setProducts(productPage.items || []);
-    setCategories(Array.isArray(categoryList) ? categoryList : []);
+    setCategories(Array.isArray(categoryList) ? categoryList : categoryList?.items || []);
     setLoading(false);
   };
 

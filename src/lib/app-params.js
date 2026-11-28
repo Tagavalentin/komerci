@@ -24,5 +24,11 @@ const getAppParams = () => {
 
 
 export const appParams = {
-	...getAppParams()
+	...getAppParams(),
+	// Lu dynamiquement : le token peut être posé après le chargement du module
+	// (login, callback OAuth Google, échange MFA) — une valeur figée ici
+	// donnerait une session invisible pour AuthContext et OAuthConsent.
+	get token() {
+		return !isNode ? window.localStorage.getItem('token') : null;
+	},
 }

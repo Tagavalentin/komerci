@@ -1,8 +1,9 @@
 import crypto from 'crypto';
 import {
   getRecord, createRecord, updateRecord, deleteRecord,
-  listRecords, queryRecords,
+  findRecords,
 } from './entities.js';
+import { query } from './db.js';
 import { sendOrderStatusEmail } from './orderEmails.js';
 
 const MAX_LINES = 40;
@@ -20,6 +21,30 @@ async function getUserOr401(req, res) {
   }
   return req.user;
 }
+
+// ---------------------------------------------------------------------------
+// Stock : ajustements atomiques dans le JSON `data` — le WHERE garantit qu'on
+// ne décrémente jamais sous zéro, même en cas de checkouts concurrents.
+// ---------------------------------------------------------------------------
+const STOCK_EXPR = `CAST(JSON_UNQUOTE(JSON_EXTRACT(data, '$.stock')) AS SIGNED)`;
+
+// delta > 0 : réappro ; delta < 0 : décrément avec plancher minRequired.
+async function adjustStock(productId, delta, minRequired = null) {
+  const guard = minRequired === null ? '' : ` AND ${STOCK_EXPR} >= ?`;
+  const params = minRequired === null
+    ? [delta, productId]
+    : [delta, productId, minRequired];
+  const result = await query(
+    `UPDATE records
+     SET data = JSON_SET(data, '$.stock', COALESCE(${STOCK_EXPR}, 0) + ?)
+     WHERE entity = 'Product' AND id = ?${guard}`,
+    params,
+  );
+  return Number(result?.affectedRows || 0) > 0;
+}
+
+const decrementStock = (productId, qty) => adjustStock(productId, -qty, qty);
+const restockProduct = (productId, qty) => adjustStock(productId, qty);
 
 // ---------------------------------------------------------------------------
 // checkoutCart : crée une commande par vendeur, réserve le stock.
@@ -53,7 +78,7 @@ export async function checkoutCart(req, res) {
     }
 
     const ids = [...wanted.keys()];
-    const products = (await listRecords('Product')).filter((p) => ids.includes(p.id));
+    const products = await findRecords('Product', { id: { $in: ids } });
     const byId = new Map(products.map((p) => [p.id, p]));
 
     for (const [produitId, quantite] of wanted) {
@@ -88,18 +113,13 @@ export async function checkoutCart(req, res) {
     const cleanup = async () => {
       await Promise.allSettled(
         createdOrders.map(async (order) => {
-          const items = (await listRecords('OrderItem')).filter((i) => i.order_id === order.id);
+          const items = await findRecords('OrderItem', { order_id: order.id });
           await Promise.allSettled(items.map((item) => deleteRecord('OrderItem', item.id)));
           await deleteRecord('Order', order.id).catch(() => {});
         }),
       );
       await Promise.allSettled(
-        decremented.map(async ({ id, quantite }) => {
-          const product = await getRecord('Product', id).catch(() => null);
-          if (product) {
-            await updateRecord('Product', id, { stock: (Number(product.stock) || 0) + quantite }).catch(() => {});
-          }
-        }),
+        decremented.map(({ id, quantite }) => restockProduct(id, quantite)),
       );
     };
 
@@ -141,15 +161,22 @@ export async function checkoutCart(req, res) {
       created.push({ reference: order.reference, vendeur_nom: order.vendeur_nom, total, items_count: itemsCount });
     }
 
-    // Réserve le stock avec une relecture fraîche.
+    // Réserve le stock de façon atomique : le UPDATE ne s'applique que si le
+    // stock couvre la quantité, ce qui élimine la race entre checkouts.
     for (const [produitId, quantite] of wanted) {
-      const product = await getRecord('Product', produitId);
-      const stock = Number(product.stock) || 0;
-      if (stock < quantite) {
+      let ok;
+      try {
+        ok = await decrementStock(produitId, quantite);
+      } catch (e) {
         await cleanup();
-        return jsonError(res, 409, `Stock insuffisant pour « ${product.nom} » : il en reste ${stock}.`);
+        throw e;
       }
-      await updateRecord('Product', produitId, { stock: stock - quantite });
+      if (!ok) {
+        const product = await getRecord('Product', produitId).catch(() => null);
+        await cleanup();
+        const reste = product ? (Number(product.stock) || 0) : 0;
+        return jsonError(res, 409, `Stock insuffisant pour « ${product?.nom || 'un article'} » : il en reste ${reste}.`);
+      }
       decremented.push({ id: produitId, quantite });
     }
 
@@ -196,11 +223,10 @@ async function fedapayFetch(config, path, body) {
 
 // Commandes en attente appartenant au user, par références.
 async function pendingOrdersForUser(user, references) {
-  const orders = await listRecords('Order');
-  const wanted = orders.filter(
-    (o) => references.includes(o.reference) && o.client_id === user.id,
-  );
-  return wanted;
+  return findRecords('Order', {
+    reference: { $in: references },
+    client_id: user.id,
+  });
 }
 
 // POST /api/functions/initiatePayment
@@ -269,6 +295,11 @@ const SANDBOX_CARDS = {
 
 export async function simulatePayment(req, res) {
   try {
+    // Jamais en production : ce endpoint marque les commandes « payées » sans
+    // débit réel, il est réservé au sandbox de développement.
+    if (process.env.FEDAPAY_ENV === 'live') {
+      return jsonError(res, 403, 'Le paiement simulé est désactivé en production.');
+    }
     const user = await getUserOr401(req, res);
     if (!user) return;
 
@@ -341,7 +372,10 @@ function verifySignature(rawBody, header, secret) {
   if (!t || v1.length === 0) return false;
   if (Math.abs(Date.now() / 1000 - t) > TOLERANCE_SECONDS) return false;
   const expected = crypto.createHmac('sha256', secret).update(`${t}.${rawBody}`).digest('hex');
-  return v1.some((sig) => sig.length === expected.length && sig === expected);
+  return v1.some((sig) => {
+    if (typeof sig !== 'string' || sig.length !== expected.length) return false;
+    return crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected));
+  });
 }
 
 async function fetchTransaction(config, id) {
@@ -382,9 +416,10 @@ export async function fedapayWebhook(req, res) {
       return res.json({ received: true, status: fresh?.status || 'unknown' });
     }
 
-    const orders = (await listRecords('Order')).filter(
-      (o) => references.includes(o.reference) && o.statut === 'en_attente',
-    );
+    const orders = await findRecords('Order', {
+      reference: { $in: references },
+      statut: 'en_attente',
+    });
 
     const updated = [];
     for (const order of orders) {
@@ -441,18 +476,13 @@ export async function updateOrderStatus(req, res) {
     const updated = await updateRecord('Order', orderId, { statut });
 
     if (statut === 'annulee') {
-      const items = (await listRecords('OrderItem')).filter((i) => i.order_id === orderId);
+      const items = await findRecords('OrderItem', { order_id: orderId });
       await Promise.allSettled(
-        items.map(async (item) => {
-          const product = await getRecord('Product', item.product_id).catch(() => null);
-          if (!product) return;
-          await updateRecord('Product', product.id, {
-            stock: (Number(product.stock) || 0) + (Number(item.quantite) || 0),
-          });
-        }),
+        items.map((item) => restockProduct(item.product_id, Number(item.quantite) || 0)),
       );
     }
 
+    if (!updated) return jsonError(res, 404, 'Commande introuvable');
     const email = await sendOrderStatusEmail(updated, statut);
     res.json({ order: updated, email });
   } catch (error) {
@@ -460,4 +490,3 @@ export async function updateOrderStatus(req, res) {
   }
 }
 
-export { queryRecords };

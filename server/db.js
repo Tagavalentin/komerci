@@ -9,7 +9,6 @@ const config = {
   database: process.env.DB_NAME || 'komerci',
   waitForConnections: true,
   connectionLimit: 10,
-  multipleStatements: true,
 };
 
 export const pool = mysql.createPool(config);
@@ -64,17 +63,16 @@ CREATE TABLE IF NOT EXISTS password_resets (
 
 export async function initDb() {
   const dbName = config.database;
-  delete config.database;
-  const bootstrap = await mysql.createConnection({ ...config, multipleStatements: true });
-  await bootstrap.query(`CREATE DATABASE IF NOT EXISTS \`${dbName}\` CHARACTER SET utf8mb4`);
-  await bootstrap.end();
-  config.database = dbName;
-
-  const conn = await pool.getConnection();
+  // Connexion dédiée au bootstrap : multipleStatements n'est utile que pour le
+  // DDL de démarrage, pas pour les requêtes runtime du pool.
+  const { database: _db, ...baseConfig } = config;
+  const bootstrap = await mysql.createConnection({ ...baseConfig, multipleStatements: true });
   try {
-    await conn.query(TABLES);
+    await bootstrap.query(`CREATE DATABASE IF NOT EXISTS \`${dbName}\` CHARACTER SET utf8mb4`);
+    await bootstrap.query(`USE \`${dbName}\``);
+    await bootstrap.query(TABLES);
   } finally {
-    conn.release();
+    await bootstrap.end();
   }
 }
 

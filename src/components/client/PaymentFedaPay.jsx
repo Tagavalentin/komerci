@@ -16,14 +16,14 @@ export default function PaymentFedaPay({ references, total }) {
     setSending(true);
     try {
       const response = await base44.functions.invoke('initiatePayment', { references });
-      const paymentUrl = response.data?.payment_url;
+      const paymentUrl = response?.payment_url;
       if (!paymentUrl) {
         setError('Lien de paiement indisponible.');
         return;
       }
       window.location.assign(paymentUrl);
     } catch (e) {
-      setError(e?.response?.data?.error || "Le paiement n'a pas pu démarrer.");
+      setError(e?.data?.error || e?.message || "Le paiement n'a pas pu démarrer.");
       setSending(false);
     }
   }

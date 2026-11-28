@@ -59,8 +59,12 @@ export async function requireAuth(req, res, next) {
     req.user = publicUser(user);
     req.userRow = user;
     next();
-  } catch {
-    res.status(401).json({ error: 'Session expirée' });
+  } catch (e) {
+    // Erreur JWT → 401 ; erreur applicative (DB…) → middleware d'erreur → 500.
+    if (e && ['JsonWebTokenError', 'TokenExpiredError', 'NotBeforeError'].includes(e.name)) {
+      return res.status(401).json({ error: 'Session expirée' });
+    }
+    next(e);
   }
 }
 
