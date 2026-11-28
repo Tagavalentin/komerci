@@ -61,10 +61,10 @@ export default function Panier() {
         adresse: form.adresse,
         notes: form.notes,
       });
-      setConfirmation(response.data);
+      setConfirmation(response);
       clearCart();
     } catch (e) {
-      setError(e?.response?.data?.error || "La commande n'a pas pu être envoyée.");
+      setError(e?.data?.error || e?.message || "La commande n'a pas pu être envoyée.");
     } finally {
       setSending(false);
     }

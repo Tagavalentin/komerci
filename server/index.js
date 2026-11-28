@@ -13,9 +13,10 @@ import {
 import { sendEmail } from './mailer.js';
 import {
   ENTITY_NAMES, ENTITIES, scopedQuery, canCreate, canWrite,
-  getRecord, createRecord, updateRecord, deleteRecord, listRecords,
+  getRecord, createRecord, updateRecord, deleteRecord,
   newId,
 } from './entities.js';
+import { rateLimit } from './rateLimit.js';
 import {
   checkoutCart, initiatePayment, simulatePayment, updateOrderStatus, fedapayWebhook,
 } from './functions.js';
@@ -36,6 +37,25 @@ app.use(express.json({
 
 const err = (res, status, message) => res.status(status).json({ error: message });
 
+// Express 4 ne capture pas les rejets des handlers async : sans ce wrapper,
+// une erreur SQL laisserait la requête pendante au lieu d'un 500 JSON.
+const ah = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+
+// ---------------------------------------------------------------------------
+// Rate limiting (en mémoire, par IP — voir rateLimit.js)
+// ---------------------------------------------------------------------------
+const authLimiter = rateLimit({ windowMs: 5 * 60 * 1000, max: 20 });        // login
+const otpLimiter = rateLimit({ windowMs: 10 * 60 * 1000, max: 30 });        // verify-otp
+const registerLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 5 });    // register
+const mailLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 10 });       // emails sortants
+const uploadLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 60 });
+const paymentLimiter = rateLimit({ windowMs: 10 * 60 * 1000, max: 30 });
+const checkoutLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 30,
+  key: (req) => req.user?.id || req.ip,
+});
+
 // ---------------------------------------------------------------------------
 // Auth
 // ---------------------------------------------------------------------------
@@ -47,7 +67,7 @@ async function issueSession(res, userRow) {
   res.json({ access_token: signToken(userRow), user });
 }
 
-app.post('/api/auth/register', async (req, res) => {
+app.post('/api/auth/register', registerLimiter, async (req, res) => {
   try {
     const email = String(req.body?.email || '').trim().toLowerCase();
     const password = String(req.body?.password || '');
@@ -82,7 +102,7 @@ app.post('/api/auth/register', async (req, res) => {
   }
 });
 
-app.post('/api/auth/verify-otp', async (req, res) => {
+app.post('/api/auth/verify-otp', otpLimiter, async (req, res) => {
   try {
     const email = String(req.body?.email || '').trim().toLowerCase();
     const otpCode = String(req.body?.otpCode || '').trim();
@@ -103,7 +123,7 @@ app.post('/api/auth/verify-otp', async (req, res) => {
   }
 });
 
-app.post('/api/auth/resend-otp', async (req, res) => {
+app.post('/api/auth/resend-otp', mailLimiter, async (req, res) => {
   try {
     const email = String(req.body?.email || '').trim().toLowerCase();
     const user = await findUserByEmail(email);
@@ -148,8 +168,8 @@ async function passwordLogin(req, res) {
     err(res, 500, e.message);
   }
 }
-app.post('/api/apps/:appId/auth/login', passwordLogin);
-app.post('/api/auth/login', passwordLogin);
+app.post('/api/apps/:appId/auth/login', authLimiter, passwordLogin);
+app.post('/api/auth/login', authLimiter, passwordLogin);
 
 // Informations de connexion lues par authMfaFlow.loadSignInOptions.
 app.get('/api/apps/public/login-info/by-id/:appId', (_req, res) => {
@@ -185,7 +205,7 @@ app.patch('/api/auth/me', requireAuth, async (req, res) => {
 
 app.post('/api/auth/logout', (_req, res) => res.json({ success: true }));
 
-app.post('/api/auth/reset-password-request', async (req, res) => {
+app.post('/api/auth/reset-password-request', mailLimiter, async (req, res) => {
   // Répond toujours 200 pour ne pas révéler quels emails existent.
   try {
     const email = String(req.body?.email || '').trim().toLowerCase();
@@ -211,7 +231,7 @@ app.post('/api/auth/reset-password-request', async (req, res) => {
   }
 });
 
-app.post('/api/auth/reset-password', async (req, res) => {
+app.post('/api/auth/reset-password', authLimiter, async (req, res) => {
   try {
     const resetToken = String(req.body?.resetToken || '');
     const newPassword = String(req.body?.newPassword || '');
@@ -238,13 +258,48 @@ app.post('/api/auth/reset-password', async (req, res) => {
 
 const googleStates = new Map(); // state -> { returnTo, origin, expires }
 
+const GOOGLE_STATE_TTL = 10 * 60 * 1000;
+const appOrigin = () => {
+  try { return new URL(APP_URL).origin; } catch { return null; }
+};
+
+// L'origine de retour doit être celle de l'app (ou localhost en dev) : le token
+// de session est apposé à l'URL finale, une origine arbitraire = fuite de token.
+function trustedOrigin(candidate) {
+  const fallback = appOrigin() || APP_URL;
+  try {
+    const url = new URL(String(candidate || ''), fallback);
+    const app = appOrigin();
+    const isLocal = ['localhost', '127.0.0.1', '::1'].includes(url.hostname);
+    if (app && url.origin === app) return url.origin;
+    if (isLocal && (!app || url.protocol === new URL(app || fallback).protocol)) return url.origin;
+    return fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function safeReturnPath(value) {
+  const raw = String(value || '/');
+  return raw.startsWith('/') && !raw.startsWith('//') && !raw.includes('\\') ? raw : '/';
+}
+
+function pruneGoogleStates() {
+  const now = Date.now();
+  for (const [key, value] of googleStates) {
+    if (value.expires < now) googleStates.delete(key);
+  }
+  if (googleStates.size > 1000) googleStates.clear();
+}
+
 app.get('/api/auth/google', (req, res) => {
   const clientId = process.env.GOOGLE_CLIENT_ID;
   if (!clientId) return err(res, 503, 'La connexion Google n’est pas configurée (GOOGLE_CLIENT_ID).');
-  const origin = req.headers.origin || req.headers.referer || APP_URL;
-  const returnTo = String(req.query.return_to || '/');
+  pruneGoogleStates();
+  const origin = trustedOrigin(req.headers.origin || req.headers.referer || APP_URL);
+  const returnTo = safeReturnPath(req.query.return_to);
   const state = crypto.randomBytes(16).toString('hex');
-  googleStates.set(state, { returnTo, origin: new URL(origin).origin, expires: Date.now() + 10 * 60 * 1000 });
+  googleStates.set(state, { returnTo, origin, expires: Date.now() + GOOGLE_STATE_TTL });
   const redirectUri = process.env.GOOGLE_REDIRECT_URI || `${APP_URL}/api/auth/google/callback`;
   const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
   url.search = new URLSearchParams({
@@ -320,7 +375,7 @@ app.get('/api/auth/google/callback', async (req, res) => {
 
 const entityRouter = express.Router({ mergeParams: true });
 
-entityRouter.post('/:entity/query', optionalAuth, async (req, res) => {
+entityRouter.post('/:entity/query', optionalAuth, ah(async (req, res) => {
   const { entity } = req.params;
   if (!ENTITY_NAMES.includes(entity)) return err(res, 404, 'Entité inconnue');
   if (entity === 'User') {
@@ -331,9 +386,9 @@ entityRouter.post('/:entity/query', optionalAuth, async (req, res) => {
   const { filter = {}, sort, limit, skip, distinct } = req.body || {};
   const result = await scopedQuery(entity, req.user || null, { filter, sort, limit, skip, distinct });
   res.json(result);
-});
+}));
 
-entityRouter.get('/:entity/:id', optionalAuth, async (req, res) => {
+entityRouter.get('/:entity/:id', optionalAuth, ah(async (req, res) => {
   const { entity, id } = req.params;
   if (!ENTITY_NAMES.includes(entity)) return err(res, 404, 'Entité inconnue');
   if (entity === 'User') {
@@ -351,9 +406,9 @@ entityRouter.get('/:entity/:id', optionalAuth, async (req, res) => {
         (scope.read === 'ownOrAdmin' && record.created_by_id === req.user.id));
   if (!allowed) return err(res, 404, 'Introuvable');
   res.json(record);
-});
+}));
 
-entityRouter.post('/:entity', requireAuth, async (req, res) => {
+entityRouter.post('/:entity', requireAuth, ah(async (req, res) => {
   const { entity } = req.params;
   if (!ENTITY_NAMES.includes(entity)) return err(res, 404, 'Entité inconnue');
   if (entity === 'User') return err(res, 403, 'Utilisez le endpoint profil');
@@ -364,20 +419,25 @@ entityRouter.post('/:entity', requireAuth, async (req, res) => {
   }
   const record = await createRecord(entity, req.body || {}, req.user.id);
   res.status(201).json(record);
-});
+}));
 
-entityRouter.post('/:entity/bulk', requireAuth, async (req, res) => {
+entityRouter.post('/:entity/bulk', requireAuth, ah(async (req, res) => {
   const { entity } = req.params;
   if (!ENTITY_NAMES.includes(entity)) return err(res, 404, 'Entité inconnue');
-  const items = Array.isArray(req.body?.items) ? req.body.items : [];
+  if (entity === 'User') return err(res, 403, 'Utilisez le endpoint profil');
+  if (!canCreate(entity, req.user)) return err(res, 403, 'Accès refusé');
+  if (entity === 'Product' && req.user.role !== 'admin' && req.user.account_type !== 'vendeur') {
+    return err(res, 403, 'Réservé aux vendeurs');
+  }
+  const items = Array.isArray(req.body?.items) ? req.body.items.slice(0, 100) : [];
   const created = [];
   for (const item of items) {
     created.push(await createRecord(entity, item, req.user.id));
   }
   res.status(201).json(created);
-});
+}));
 
-entityRouter.patch('/:entity/:id', requireAuth, async (req, res) => {
+entityRouter.patch('/:entity/:id', requireAuth, ah(async (req, res) => {
   const { entity, id } = req.params;
   if (!ENTITY_NAMES.includes(entity)) return err(res, 404, 'Entité inconnue');
   if (entity === 'User') {
@@ -402,9 +462,9 @@ entityRouter.patch('/:entity/:id', requireAuth, async (req, res) => {
   if (!canWrite(entity, record, req.user, 'update')) return err(res, 403, 'Accès refusé');
   const updated = await updateRecord(entity, id, req.body || {});
   res.json(updated);
-});
+}));
 
-entityRouter.delete('/:entity/:id', requireAuth, async (req, res) => {
+entityRouter.delete('/:entity/:id', requireAuth, ah(async (req, res) => {
   const { entity, id } = req.params;
   if (!ENTITY_NAMES.includes(entity)) return err(res, 404, 'Entité inconnue');
   if (entity === 'User') return err(res, 403, 'Suppression non supportée');
@@ -416,7 +476,7 @@ entityRouter.delete('/:entity/:id', requireAuth, async (req, res) => {
   if (!canWrite(entity, record, req.user, 'delete')) return err(res, 403, 'Accès refusé');
   await deleteRecord(entity, id);
   res.json({ success: true });
-});
+}));
 
 app.use('/api/entities', entityRouter);
 
@@ -424,9 +484,9 @@ app.use('/api/entities', entityRouter);
 // Fonctions métier
 // ---------------------------------------------------------------------------
 
-app.post('/api/functions/checkoutCart', requireAuth, checkoutCart);
-app.post('/api/functions/initiatePayment', requireAuth, initiatePayment);
-app.post('/api/functions/simulatePayment', requireAuth, simulatePayment);
+app.post('/api/functions/checkoutCart', requireAuth, checkoutLimiter, checkoutCart);
+app.post('/api/functions/initiatePayment', requireAuth, paymentLimiter, initiatePayment);
+app.post('/api/functions/simulatePayment', requireAuth, paymentLimiter, simulatePayment);
 app.post('/api/functions/updateOrderStatus', requireAuth, updateOrderStatus);
 app.post('/api/functions/fedapayWebhook', fedapayWebhook);
 
@@ -443,9 +503,15 @@ const upload = multer({
   limits: { fileSize: 8 * 1024 * 1024 },
 });
 
-app.post('/api/upload', requireAuth, upload.single('file'), (req, res) => {
+// Extensions acceptées : images raster uniquement (pas de SVG/HTML → pas de XSS stocké).
+const UPLOAD_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.avif']);
+
+app.post('/api/upload', requireAuth, uploadLimiter, upload.single('file'), (req, res) => {
   if (!req.file) return err(res, 400, 'Fichier manquant');
-  const ext = path.extname(req.file.originalname || '').toLowerCase() || '.bin';
+  const ext = path.extname(req.file.originalname || '').toLowerCase();
+  if (!UPLOAD_EXTENSIONS.has(ext) || !String(req.file.mimetype || '').startsWith('image/')) {
+    return err(res, 400, 'Seules les images (jpg, png, webp, gif, avif) sont acceptées');
+  }
   const name = `${Date.now()}-${crypto.randomBytes(6).toString('hex')}${ext}`;
   fs.writeFileSync(path.join(uploadsDir, name), req.file.buffer);
   res.json({ file_url: `/api/uploads/${name}` });
@@ -456,6 +522,13 @@ app.get('/api/app/public-settings', (_req, res) => {
 });
 
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
+
+// Erreurs non capturées par les routes (DB down, bug…) → 500 JSON propre.
+app.use((err, _req, res, _next) => {
+  console.error('[komerci-api] erreur non gérée :', err);
+  if (res.headersSent) return;
+  err(res, 500, 'Erreur interne du serveur');
+});
 
 // ---------------------------------------------------------------------------
 
