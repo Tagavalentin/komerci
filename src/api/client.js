@@ -122,7 +122,7 @@ const auth = {
 
 const ENTITY_NAMES = [
   'Product', 'Order', 'OrderItem', 'ProductReview',
-  'Category', 'SupportMessage', 'User',
+  'Category', 'SupportMessage', 'User', 'Promo',
 ];
 
 function entityApi(name) {
