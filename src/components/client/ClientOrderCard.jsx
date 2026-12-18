@@ -1,6 +1,6 @@
 // @ts-nocheck
 import React, { useEffect, useState } from 'react';
-import { ChevronDown, XCircle } from 'lucide-react';
+import { ChevronDown, Truck, XCircle } from 'lucide-react';
 import { api } from '@/api/client';
 import { formatDate, formatPrice } from '@/lib/format';
 import StatusBadge from '@/components/orders/StatusBadge';
@@ -92,6 +92,12 @@ export default function ClientOrderCard({ order }) {
           {order.adresse_livraison && (
             <p className="mt-3 border-t border-border pt-2 text-xs text-muted-foreground">
               Livraison : {order.adresse_livraison}
+            </p>
+          )}
+          {(order.transporteur || order.numero_suivi) && (
+            <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+              <Truck className="h-3.5 w-3.5 shrink-0" />
+              Suivi : {[order.transporteur, order.numero_suivi].filter(Boolean).join(' · ')}
             </p>
           )}
           {order.notes && (
