@@ -184,6 +184,7 @@ export async function checkoutCart(req, res) {
     const telephone = String(body.telephone || '').trim();
     const nom = String(body.nom || '').trim() || user.full_name || user.email || 'Client';
     const notes = String(body.notes || '').trim().slice(0, 500);
+    const paiementALivraison = body.paiement_moyen === 'a_la_livraison';
 
     if (adresse.length < 5) return jsonError(res, 400, 'Adresse de livraison incomplète');
     if (telephone.length < 6) return jsonError(res, 400, 'Numéro de téléphone invalide');
@@ -306,6 +307,7 @@ export async function checkoutCart(req, res) {
         promo_code: promoResult ? promoResult.promo.code : '',
         items_count: itemsCount,
         statut: 'en_attente',
+        paiement_moyen: paiementALivraison ? 'a_la_livraison' : '',
       });
       createdOrders.push(order);
 
@@ -359,6 +361,7 @@ export async function checkoutCart(req, res) {
       total: created.reduce((sum, order) => sum + order.total, 0),
       remise: promoResult ? promoResult.discount : 0,
       promo_code: promoResult ? promoResult.promo.code : '',
+      paiement_moyen: paiementALivraison ? 'a_la_livraison' : 'en_ligne',
     });
   } catch (error) {
     jsonError(res, 500, error.message);
@@ -425,6 +428,9 @@ export async function initiatePayment(req, res) {
     if (orders.length !== references.length) return jsonError(res, 404, 'Commande introuvable');
     if (orders.some((order) => order.statut !== 'en_attente')) {
       return jsonError(res, 409, 'Cette commande a déjà été traitée');
+    }
+    if (orders.some((order) => order.paiement_moyen === 'a_la_livraison')) {
+      return jsonError(res, 409, 'Cette commande se règle à la livraison.');
     }
 
     const total = orders.reduce((sum, order) => sum + (Number(order.total) || 0), 0);
@@ -507,6 +513,9 @@ export async function simulatePayment(req, res) {
     if (orders.length !== references.length) return jsonError(res, 404, 'Commande introuvable');
     if (orders.some((order) => order.statut !== 'en_attente')) {
       return jsonError(res, 409, 'Cette commande a déjà été traitée');
+    }
+    if (orders.some((order) => order.paiement_moyen === 'a_la_livraison')) {
+      return jsonError(res, 409, 'Cette commande se règle à la livraison.');
     }
 
     const transaction = `SBX-${Date.now().toString().slice(-8)}`;
