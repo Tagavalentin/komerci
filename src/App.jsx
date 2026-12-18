@@ -33,6 +33,7 @@ import SellerOrders from '@/pages/SellerOrders';
 import SellerSettings from '@/pages/SellerSettings';
 import AdminUsers from '@/pages/AdminUsers';
 import AdminCategories from '@/pages/AdminCategories';
+import AdminPromos from '@/pages/AdminPromos';
 import Boutique from '@/pages/Boutique';
 import Vendre from '@/pages/Vendre';
 import OAuthConsent from '@/pages/OAuthConsent';
@@ -105,6 +106,7 @@ const AuthenticatedApp = () => {
 
           <Route element={<AdminGuard />}>
             <Route path="/admin/categories" element={<AdminCategories />} />
+            <Route path="/admin/promotions" element={<AdminPromos />} />
             <Route path="/admin/utilisateurs" element={<AdminUsers />} />
           </Route>
         </Route>
