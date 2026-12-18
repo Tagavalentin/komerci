@@ -1,7 +1,7 @@
 // @ts-nocheck
 import React, { useEffect, useState } from 'react';
 import { Plus, Pencil, Trash2 } from 'lucide-react';
-import { base44 } from '@/api/base44Client';
+import { api } from '@/api/client';
 import PageHeader from '@/components/layout/PageHeader';
 import CategoryFormDialog from '@/components/admin/CategoryFormDialog';
 import { Button } from '@/components/ui/button';
@@ -28,7 +28,7 @@ export default function AdminCategories() {
 
   const load = async () => {
     setLoading(true);
-    const list = await base44.entities.Category.list();
+    const list = await api.entities.Category.list();
     const items = Array.isArray(list) ? list : list?.items || [];
     setCategories(items.sort((a, b) => (a.nom || '').localeCompare(b.nom || '')));
     setLoading(false);
@@ -43,7 +43,7 @@ export default function AdminCategories() {
     const target = deleting;
     setDeleting(null);
     try {
-      await base44.entities.Category.delete(target.id);
+      await api.entities.Category.delete(target.id);
       setCategories((prev) => prev.filter((item) => item.id !== target.id));
       toast({ title: 'Catégorie supprimée', description: `« ${target.nom} » a été retirée du catalogue.` });
     } catch (e) {

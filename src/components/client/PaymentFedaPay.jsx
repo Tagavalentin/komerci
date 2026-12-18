@@ -1,7 +1,7 @@
 // @ts-nocheck
 import React, { useState } from 'react';
 import { Loader2, Smartphone, ShieldCheck } from 'lucide-react';
-import { base44 } from '@/api/base44Client';
+import { api } from '@/api/client';
 import { Button } from '@/components/ui/button';
 import { formatPrice } from '@/lib/format';
 
@@ -15,15 +15,15 @@ export default function PaymentFedaPay({ references, total }) {
     setError('');
     setSending(true);
     try {
-      const response = await base44.functions.invoke('initiatePayment', { references });
-      const paymentUrl = response.data?.payment_url;
+      const response = await api.functions.invoke('initiatePayment', { references });
+      const paymentUrl = response?.payment_url;
       if (!paymentUrl) {
         setError('Lien de paiement indisponible.');
         return;
       }
       window.location.assign(paymentUrl);
     } catch (e) {
-      setError(e?.response?.data?.error || "Le paiement n'a pas pu démarrer.");
+      setError(e?.data?.error || e?.message || "Le paiement n'a pas pu démarrer.");
       setSending(false);
     }
   }

@@ -1,5 +1,4 @@
-// Notifications email envoyées au client lors des changements de statut d'une commande.
-// Partagé par updateOrderStatus (vendeur) et simulatePayment (paiement sandbox).
+import { sendEmail } from './mailer.js';
 
 export const STATUS_LABELS = {
   en_attente: 'En attente de paiement',
@@ -51,23 +50,17 @@ function buildHtml(order, statut) {
 </body></html>`;
 }
 
-export async function sendOrderStatusEmail(base44, order, statut) {
+export async function sendOrderStatusEmail(order, statut) {
   const to = String(order.client_email || '').trim();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) {
     return { sent: false, reason: 'Adresse client absente' };
   }
 
   const label = STATUS_LABELS[statut] || statut;
-  try {
-    await base44.asServiceRole.integrations.Core.SendEmail({
-      to,
-      subject: `Commande ${order.reference} — ${label}`,
-      html: buildHtml(order, statut),
-      from_name: 'Komerci',
-      category: 'transactional',
-    });
-    return { sent: true };
-  } catch (error) {
-    return { sent: false, reason: error.message };
-  }
+  const result = await sendEmail({
+    to,
+    subject: `Commande ${order.reference} — ${label}`,
+    html: buildHtml(order, statut),
+  });
+  return { ...result, label };
 }

@@ -1,7 +1,7 @@
 // @ts-nocheck
 import React, { useEffect, useState } from 'react';
 import { Plus, Search } from 'lucide-react';
-import { base44 } from '@/api/base44Client';
+import { api } from '@/api/client';
 import { useAuth } from '@/lib/AuthContext';
 import { isAdmin } from '@/lib/homeRoute';
 import PageHeader from '@/components/layout/PageHeader';
@@ -46,14 +46,14 @@ export default function SellerProducts() {
     setLoading(true);
     const admin = isAdmin(user);
     const [productPage, categoryList] = await Promise.all([
-      base44.entities.Product.filter(admin ? {} : { created_by_id: user.id }, {
+      api.entities.Product.filter(admin ? {} : { created_by_id: user.id }, {
         sort: '-created_date',
         limit: 200,
       }),
-      base44.entities.Category.list(),
+      api.entities.Category.list(),
     ]);
     setProducts(productPage.items || []);
-    setCategories(Array.isArray(categoryList) ? categoryList : []);
+    setCategories(Array.isArray(categoryList) ? categoryList : categoryList?.items || []);
     setLoading(false);
   };
 
@@ -85,7 +85,7 @@ export default function SellerProducts() {
     const target = deleting;
     setDeleting(null);
     try {
-      await base44.entities.Product.delete(target.id);
+      await api.entities.Product.delete(target.id);
       setProducts((prev) => prev.filter((product) => product.id !== target.id));
       toast({ title: 'Produit supprimé', description: `« ${target.nom} » a été retiré de votre boutique.` });
     } catch (e) {

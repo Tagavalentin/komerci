@@ -12,6 +12,7 @@ import {
   Menu,
   AlertTriangle,
   BookOpen,
+  TicketPercent,
 } from 'lucide-react';
 import { useAuth } from '@/lib/AuthContext';
 import { canSell, isAdmin } from '@/lib/homeRoute';
@@ -31,6 +32,7 @@ const SELLER_LINKS = [
 
 const ADMIN_LINKS = [
   { to: '/admin/categories', label: 'Catégories', icon: Tags },
+  { to: '/admin/promotions', label: 'Promotions', icon: TicketPercent },
   { to: '/admin/utilisateurs', label: 'Utilisateurs', icon: Users },
 ];
 

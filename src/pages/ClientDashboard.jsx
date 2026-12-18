@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Heart, Sparkles } from 'lucide-react';
-import { base44 } from '@/api/base44Client';
+import { api } from '@/api/client';
 import { useAuth } from '@/lib/AuthContext';
 import { useFavorites } from '@/lib/favorites';
 import { Button } from '@/components/ui/button';
@@ -25,13 +25,13 @@ export default function ClientDashboard() {
     let stopped = false;
     (async () => {
       const [ordersPage, productsPage, me] = await Promise.all([
-        base44.entities.Order.list({ sort: '-created_date', limit: 100 }),
-        base44.entities.Product.filter({}, { sort: '-created_date', limit: 100 }),
-        base44.auth.me().catch(() => null),
+        api.entities.Order.list({ sort: '-created_date', limit: 100 }),
+        api.entities.Product.filter({}, { sort: '-created_date', limit: 100 }),
+        api.auth.me().catch(() => null),
       ]);
       let commandeItems = [];
       if (me?.id) {
-        const itemsPage = await base44.entities.OrderItem.filter({ client_id: me.id }, { limit: 200 });
+        const itemsPage = await api.entities.OrderItem.filter({ client_id: me.id }, { limit: 200 });
         commandeItems = itemsPage.items || [];
       }
       if (stopped) return;

@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Package, Plus } from 'lucide-react';
-import { base44 } from '@/api/base44Client';
+import { api } from '@/api/client';
 import { useCart } from '@/lib/cart';
 import { formatPrice } from '@/lib/format';
 import { Image } from '@/components/ui/image';
@@ -23,7 +23,7 @@ export default function ProductReviewsPage() {
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    base44.entities.Product.get(productId)
+    api.entities.Product.get(productId)
       .then((result) => {
         if (!cancelled) setProduct(result || null);
       })
