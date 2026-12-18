@@ -1,7 +1,7 @@
 // @ts-nocheck
 import React, { useEffect, useState } from 'react';
 import { Search } from 'lucide-react';
-import { base44 } from '@/api/base44Client';
+import { api } from '@/api/client';
 import PageHeader from '@/components/layout/PageHeader';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -18,7 +18,7 @@ export default function AdminUsers() {
 
   useEffect(() => {
     let cancelled = false;
-    base44.entities.User
+    api.entities.User
       .list()
       .then((list) => {
         if (!cancelled) setUsers(Array.isArray(list) ? list : list?.items || []);
@@ -34,7 +34,7 @@ export default function AdminUsers() {
   async function toggleSeller(target) {
     const next = target.account_type === 'vendeur' ? 'client' : 'vendeur';
     try {
-      const updated = await base44.entities.User.update(target.id, { account_type: next });
+      const updated = await api.entities.User.update(target.id, { account_type: next });
       setUsers((prev) =>
         prev.map((item) => (item.id === target.id ? { ...item, account_type: next, ...updated } : item)),
       );
@@ -50,7 +50,7 @@ export default function AdminUsers() {
   async function toggleActive(target) {
     const next = target.is_active === false;
     try {
-      await base44.entities.User.update(target.id, { is_active: next });
+      await api.entities.User.update(target.id, { is_active: next });
       setUsers((prev) => prev.map((item) => (item.id === target.id ? { ...item, is_active: next } : item)));
       toast({
         title: next ? 'Compte activé' : 'Compte désactivé',

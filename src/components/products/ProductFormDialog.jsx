@@ -1,7 +1,7 @@
 // @ts-nocheck
 import React, { useEffect, useState } from 'react';
 import { Loader2, ImagePlus, X } from 'lucide-react';
-import { base44 } from '@/api/base44Client';
+import { api } from '@/api/client';
 import { useAuth } from '@/lib/AuthContext';
 import {
   Dialog,
@@ -57,7 +57,7 @@ export default function ProductFormDialog({ open, onOpenChange, product, categor
     setUploading(true);
     setError('');
     try {
-      const { file_url } = await base44.integrations.Core.UploadPublicFile({ file });
+      const { file_url } = await api.integrations.Core.UploadPublicFile({ file });
       set('image', file_url);
     } catch (e) {
       setError("L'envoi de la photo a échoué. Réessayez.");
@@ -100,9 +100,9 @@ export default function ProductFormDialog({ open, onOpenChange, product, categor
     setError('');
     try {
       if (product) {
-        await base44.entities.Product.update(product.id, payload);
+        await api.entities.Product.update(product.id, payload);
       } else {
-        await base44.entities.Product.create(payload);
+        await api.entities.Product.create(payload);
       }
       onSaved?.();
       onOpenChange(false);
