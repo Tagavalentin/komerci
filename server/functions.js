@@ -46,6 +46,70 @@ async function adjustStock(productId, delta, minRequired = null) {
 const decrementStock = (productId, qty) => adjustStock(productId, -qty, qty);
 const restockProduct = (productId, qty) => adjustStock(productId, qty);
 
+// Variante avec stock propre : ajustement atomique sur $.variantes[i].stock.
+async function adjustVariantStock(productId, variantNom, delta, minRequired = null) {
+  const product = await getRecord('Product', productId);
+  const variants = Array.isArray(product?.variantes) ? product.variantes : [];
+  const index = variants.findIndex(
+    (v) => String(v?.nom || '').trim() === variantNom,
+  );
+  if (index < 0) return false;
+  const path = `$.variantes[${index}].stock`;
+  const expr = `CAST(JSON_UNQUOTE(JSON_EXTRACT(data, '${path}')) AS SIGNED)`;
+  const guard = minRequired === null ? '' : ` AND ${expr} >= ?`;
+  const params = minRequired === null
+    ? [path, delta, productId]
+    : [path, delta, productId, minRequired];
+  const result = await query(
+    `UPDATE records
+     SET data = JSON_SET(data, ?, COALESCE(${expr}, 0) + ?)
+     WHERE entity = 'Product' AND id = ?${guard}`,
+    params,
+  );
+  return Number(result?.affectedRows || 0) > 0;
+}
+
+const decrementVariantStock = (productId, variantNom, qty) =>
+  adjustVariantStock(productId, variantNom, -qty, qty);
+const restockVariant = (productId, variantNom, qty) =>
+  adjustVariantStock(productId, variantNom, qty);
+
+// Retrouve la variante déclarée sur le produit et calcule prix/stock effectifs.
+function resolveVariant(product, varianteNom) {
+  const variants = Array.isArray(product?.variantes) ? product.variantes : [];
+  if (!varianteNom) return { variante: '', prix: Number(product?.prix) || 0, stock: Number(product?.stock) || 0, ownStock: false };
+  if (variants.length === 0) {
+    // Produit sans variantes : on ignore le nom envoyé par le panier.
+    return { variante: '', prix: Number(product?.prix) || 0, stock: Number(product?.stock) || 0, ownStock: false };
+  }
+  const found = variants.find((v) => String(v?.nom || '').trim() === varianteNom);
+  if (!found) return null;
+  const hasOwnPrix = found.prix !== null && found.prix !== undefined && found.prix !== '';
+  const hasOwnStock = found.stock !== null && found.stock !== undefined && found.stock !== '';
+  return {
+    variante: String(found.nom || '').trim(),
+    prix: hasOwnPrix ? Number(found.prix) : Number(product?.prix) || 0,
+    stock: hasOwnStock ? Number(found.stock) : Number(product?.stock) || 0,
+    ownStock: hasOwnStock,
+  };
+}
+
+// Réappro un article de commande : stock propre de la variante si elle en a
+// un, sinon stock global du produit.
+async function restockOrderItem(productId, varianteNom, qty) {
+  if (varianteNom) {
+    const product = await getRecord('Product', productId).catch(() => null);
+    const variants = Array.isArray(product?.variantes) ? product.variantes : [];
+    const variant = variants.find((v) => String(v?.nom || '').trim() === varianteNom);
+    const ownStock = variant && variant.stock !== null && variant.stock !== undefined && variant.stock !== '';
+    if (ownStock) {
+      const ok = await restockVariant(productId, varianteNom, qty).catch(() => false);
+      if (ok) return;
+    }
+  }
+  await restockProduct(productId, qty);
+}
+
 // ---------------------------------------------------------------------------
 // checkoutCart : crée une commande par vendeur, réserve le stock.
 // ---------------------------------------------------------------------------
@@ -67,32 +131,44 @@ export async function checkoutCart(req, res) {
     if (adresse.length < 5) return jsonError(res, 400, 'Adresse de livraison incomplète');
     if (telephone.length < 6) return jsonError(res, 400, 'Numéro de téléphone invalide');
 
-    const wanted = new Map();
+    // Une ligne = produit + variante éventuelle (le panier envoie `variante`).
+    const wanted = new Map(); // cle `${productId}::${variante}` -> {produitId, variante, quantite}
     for (const line of rawItems) {
       const produitId = typeof line?.product_id === 'string' ? line.product_id : '';
       const quantite = Math.floor(Number(line?.quantite));
+      const variante = String(line?.variante || '').trim().slice(0, 60);
       if (!produitId) return jsonError(res, 400, 'Article invalide dans le panier');
       if (!Number.isFinite(quantite) || quantite < 1) return jsonError(res, 400, 'Quantité invalide dans le panier');
       if (quantite > MAX_QTY) return jsonError(res, 400, 'Quantité trop élevée pour un article');
-      wanted.set(produitId, (wanted.get(produitId) || 0) + quantite);
+      const cle = `${produitId}::${variante}`;
+      const current = wanted.get(cle) || { produitId, variante, quantite: 0 };
+      current.quantite += quantite;
+      wanted.set(cle, current);
     }
 
-    const ids = [...wanted.keys()];
+    const ids = [...new Set([...wanted.values()].map((w) => w.produitId))];
     const products = await findRecords('Product', { id: { $in: ids } });
     const byId = new Map(products.map((p) => [p.id, p]));
 
-    for (const [produitId, quantite] of wanted) {
-      const product = byId.get(produitId);
+    // Résout prix/stock effectifs (variante éventuelle) et vérifie le stock.
+    const resolved = [];
+    for (const w of wanted.values()) {
+      const product = byId.get(w.produitId);
       if (!product) return jsonError(res, 409, 'Un article du panier n’est plus disponible.');
-      const stock = Number(product.stock) || 0;
-      if (stock < quantite) {
-        return jsonError(res, 409, `Stock insuffisant pour « ${product.nom} » : il en reste ${stock}.`);
+      const v = resolveVariant(product, w.variante);
+      if (!v) {
+        return jsonError(res, 400, `Variante « ${w.variante} » introuvable pour « ${product.nom} ».`);
       }
+      if (v.stock < w.quantite) {
+        const label = v.variante ? `« ${product.nom} » (${v.variante})` : `« ${product.nom} »`;
+        return jsonError(res, 409, `Stock insuffisant pour ${label} : il en reste ${v.stock}.`);
+      }
+      resolved.push({ ...w, product, variante: v.variante, prix: v.prix, ownStock: v.ownStock });
     }
 
     const groups = new Map();
-    for (const [produitId, quantite] of wanted) {
-      const product = byId.get(produitId);
+    for (const line of resolved) {
+      const product = line.product;
       const key = product.created_by_id || product.vendeur_nom || 'boutique';
       if (!groups.has(key)) {
         groups.set(key, {
@@ -101,7 +177,7 @@ export async function checkoutCart(req, res) {
           lines: [],
         });
       }
-      groups.get(key).lines.push({ product, quantite });
+      groups.get(key).lines.push(line);
     }
 
     const suffix = String(Date.now()).slice(-6);
@@ -119,13 +195,13 @@ export async function checkoutCart(req, res) {
         }),
       );
       await Promise.allSettled(
-        decremented.map(({ id, quantite }) => restockProduct(id, quantite)),
+        decremented.map(({ id, variante, quantite }) => restockOrderItem(id, variante, quantite)),
       );
     };
 
     for (const group of groups.values()) {
       index += 1;
-      const total = group.lines.reduce((sum, line) => sum + (Number(line.product.prix) || 0) * line.quantite, 0);
+      const total = group.lines.reduce((sum, line) => sum + line.prix * line.quantite, 0);
       const itemsCount = group.lines.reduce((sum, line) => sum + line.quantite, 0);
       const reference = groups.size > 1 ? `ML-${suffix}-${index}` : `ML-${suffix}`;
 
@@ -152,9 +228,10 @@ export async function checkoutCart(req, res) {
           client_id: user.id,
           product_id: line.product.id,
           product_nom: line.product.nom,
+          variante: line.variante || '',
           image: line.product.image || '',
           quantite: line.quantite,
-          prix_unitaire: Number(line.product.prix) || 0,
+          prix_unitaire: line.prix,
         });
       }
 
@@ -163,10 +240,13 @@ export async function checkoutCart(req, res) {
 
     // Réserve le stock de façon atomique : le UPDATE ne s'applique que si le
     // stock couvre la quantité, ce qui élimine la race entre checkouts.
-    for (const [produitId, quantite] of wanted) {
+    for (const line of resolved) {
+      const { produitId, variante, quantite, ownStock } = line;
       let ok;
       try {
-        ok = await decrementStock(produitId, quantite);
+        ok = ownStock && variante
+          ? await decrementVariantStock(produitId, variante, quantite)
+          : await decrementStock(produitId, quantite);
       } catch (e) {
         await cleanup();
         throw e;
@@ -177,7 +257,7 @@ export async function checkoutCart(req, res) {
         const reste = product ? (Number(product.stock) || 0) : 0;
         return jsonError(res, 409, `Stock insuffisant pour « ${product?.nom || 'un article'} » : il en reste ${reste}.`);
       }
-      decremented.push({ id: produitId, quantite });
+      decremented.push({ id: produitId, variante, quantite });
     }
 
     res.json({
@@ -478,7 +558,7 @@ export async function updateOrderStatus(req, res) {
     if (statut === 'annulee') {
       const items = await findRecords('OrderItem', { order_id: orderId });
       await Promise.allSettled(
-        items.map((item) => restockProduct(item.product_id, Number(item.quantite) || 0)),
+        items.map((item) => restockOrderItem(item.product_id, item.variante || '', Number(item.quantite) || 0)),
       );
     }
 
