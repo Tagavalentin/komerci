@@ -1,7 +1,7 @@
 // @ts-nocheck
 import React, { useState } from 'react';
 import { Loader2, Smartphone, ShieldCheck } from 'lucide-react';
-import { app } from '@/api/appClient';
+import { api } from '@/api/client';
 import { Button } from '@/components/ui/button';
 import { formatPrice } from '@/lib/format';
 
@@ -15,7 +15,7 @@ export default function PaymentFedaPay({ references, total }) {
     setError('');
     setSending(true);
     try {
-      const response = await app.functions.invoke('initiatePayment', { references });
+      const response = await api.functions.invoke('initiatePayment', { references });
       const paymentUrl = response?.payment_url;
       if (!paymentUrl) {
         setError('Lien de paiement indisponible.');

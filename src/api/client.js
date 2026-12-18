@@ -1,7 +1,7 @@
 // @ts-nocheck
-// Client API local (remplace @app/sdk) : expose la même surface `app`
-// que le SDK pour minimiser les changements dans les pages existantes.
-// Toutes les requêtes passent par le proxy Vite /api → serveur Express + MySQL.
+// Client API local : expose la surface `api` (auth, entities, functions,
+// integrations, app) utilisée par les pages. Toutes les requêtes passent par
+// le proxy Vite /api → serveur Express + MySQL.
 
 const API = '/api';
 const TOKEN_KEY = 'token';
@@ -30,10 +30,8 @@ export function setAccessToken(token) {
   if (typeof window === 'undefined') return;
   if (accessToken) {
     window.localStorage.setItem(TOKEN_KEY, accessToken);
-    window.localStorage.setItem('app_access_token', accessToken);
   } else {
     window.localStorage.removeItem(TOKEN_KEY);
-    window.localStorage.removeItem('app_access_token');
   }
 }
 
@@ -235,4 +233,4 @@ const appApi = {
   getPublicSettings: () => apiFetch('/app/public-settings', { auth: false }),
 };
 
-export const app = { auth, entities, functions: functionsApi, integrations, app: appApi };
+export const api = { auth, entities, functions: functionsApi, integrations, app: appApi };

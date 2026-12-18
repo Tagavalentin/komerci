@@ -2,7 +2,7 @@
 import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ShoppingBasket, Loader2, CheckCircle2, ArrowRight } from 'lucide-react';
-import { app } from '@/api/appClient';
+import { api } from '@/api/client';
 import { useAuth } from '@/lib/AuthContext';
 import { useCart } from '@/lib/cart';
 import { formatPrice } from '@/lib/format';
@@ -54,7 +54,7 @@ export default function Panier() {
 
     setSending(true);
     try {
-      const response = await app.functions.invoke('checkoutCart', {
+      const response = await api.functions.invoke('checkoutCart', {
         items: items.map((item) => ({ product_id: item.product_id, quantite: item.quantite })),
         nom: form.nom,
         telephone: form.telephone,

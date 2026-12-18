@@ -1,7 +1,7 @@
 // @ts-nocheck
 import React, { useEffect, useState } from 'react';
 import { Loader2, MapPin, Phone, Mail, Package } from 'lucide-react';
-import { app } from '@/api/appClient';
+import { api } from '@/api/client';
 import {
   Sheet,
   SheetContent,
@@ -26,7 +26,7 @@ export default function OrderDetailSheet({ order, open, onOpenChange, onUpdated 
     setLoading(true);
     setError('');
     setItems([]);
-    app.entities.OrderItem
+    api.entities.OrderItem
       .filter({ order_id: order.id }, { limit: 50 })
       .then((page) => {
         if (!cancelled) setItems(Array.isArray(page) ? page : page?.items || []);
@@ -43,7 +43,7 @@ export default function OrderDetailSheet({ order, open, onOpenChange, onUpdated 
     setUpdating(statut);
     setError('');
     try {
-      const response = await app.functions.invoke('updateOrderStatus', {
+      const response = await api.functions.invoke('updateOrderStatus', {
         order_id: order.id,
         statut,
       });

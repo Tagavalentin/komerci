@@ -1,7 +1,7 @@
 // @ts-nocheck
 import React, { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { app } from "@/api/appClient";
+import { api } from '@/api/client';
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -26,7 +26,7 @@ export default function ResetPassword() {
     }
     setLoading(true);
     try {
-      await app.auth.resetPassword({ resetToken, newPassword });
+      await api.auth.resetPassword({ resetToken, newPassword });
       window.location.href = "/login";
     } catch (err) {
       setError(err.message || "Failed to reset password");

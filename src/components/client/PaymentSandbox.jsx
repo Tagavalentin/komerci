@@ -1,7 +1,7 @@
 // @ts-nocheck
 import React, { useState } from 'react';
 import { CreditCard, Loader2, ShieldCheck } from 'lucide-react';
-import { app } from '@/api/appClient';
+import { api } from '@/api/client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -26,7 +26,7 @@ export default function PaymentSandbox({ references, total, onPaid }) {
     setError('');
     setSending(true);
     try {
-      const response = await app.functions.invoke('simulatePayment', {
+      const response = await api.functions.invoke('simulatePayment', {
         references,
         numero: card.numero,
         titulaire: card.titulaire,

@@ -1,7 +1,7 @@
 // @ts-nocheck
 import React, { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
-import { app } from '@/api/appClient';
+import { api } from '@/api/client';
 import { useAuth } from '@/lib/AuthContext';
 import PageHeader from '@/components/layout/PageHeader';
 import { Button } from '@/components/ui/button';
@@ -37,7 +37,7 @@ export default function SellerSettings() {
     event.preventDefault();
     setSaving(true);
     try {
-      await app.auth.updateMe({
+      await api.auth.updateMe({
         store_name: values.store_name?.trim() || '',
         store_city: values.store_city?.trim() || '',
         phone: values.phone?.trim() || '',
