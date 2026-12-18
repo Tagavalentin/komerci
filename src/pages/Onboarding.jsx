@@ -2,7 +2,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Store, ShoppingBasket, ArrowRight, Loader2 } from 'lucide-react';
-import { base44 } from '@/api/base44Client';
+import { api } from '@/api/client';
 import { useAuth } from '@/lib/AuthContext';
 import { isAdmin } from '@/lib/homeRoute';
 import { Button } from '@/components/ui/button';
@@ -37,7 +37,7 @@ export default function Onboarding() {
     setBusy(value);
     setError('');
     try {
-      await base44.auth.updateMe({ account_type: value });
+      await api.auth.updateMe({ account_type: value });
       await checkUserAuth();
       navigate(value === 'vendeur' ? '/vendeur' : '/espace-client', { replace: true });
     } catch (e) {
@@ -108,7 +108,7 @@ export default function Onboarding() {
         {error && <p className="mt-4 text-sm text-destructive">{error}</p>}
 
         <div className="mt-10 flex justify-end">
-          <Button variant="ghost" size="sm" onClick={() => base44.auth.logout(window.location.origin)}>
+          <Button variant="ghost" size="sm" onClick={() => api.auth.logout(window.location.origin)}>
             Se déconnecter
           </Button>
         </div>

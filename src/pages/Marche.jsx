@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { Search, ShoppingBasket } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { base44 } from '@/api/base44Client';
+import { api } from '@/api/client';
 import { useCart } from '@/lib/cart';
 import { formatPrice } from '@/lib/format';
 import { Input } from '@/components/ui/input';
@@ -24,7 +24,7 @@ export default function Marche() {
 
   useEffect(() => {
     let cancelled = false;
-    base44.entities.Product.list({ distinct: 'category_nom' }).then((result) => {
+    api.entities.Product.list({ distinct: 'category_nom' }).then((result) => {
       if (cancelled) return;
       setCategories((result.items || []).filter(Boolean));
     });
@@ -41,7 +41,7 @@ export default function Marche() {
       const search = query.trim();
       if (search) filter.nom = { $regex: search, $options: 'i' };
       if (categorie !== 'all') filter.category_nom = categorie;
-      base44.entities.Product
+      api.entities.Product
         .filter(filter, { sort: '-created_date', limit: PAGE_SIZE })
         .then((page) => {
           if (!cancelled) setProducts(page.items || []);
@@ -64,7 +64,7 @@ export default function Marche() {
       return undefined;
     }
     let cancelled = false;
-    base44.entities.ProductReview.filter({ product_id: { $in: ids } }, { limit: 300 }).then((page) => {
+    api.entities.ProductReview.filter({ product_id: { $in: ids } }, { limit: 300 }).then((page) => {
       if (cancelled) return;
       const map = {};
       (page.items || []).forEach((review) => {
