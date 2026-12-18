@@ -1,6 +1,6 @@
 // @ts-nocheck
 import React, { useEffect, useState } from 'react';
-import { app } from '@/api/appClient';
+import { api } from '@/api/client';
 import { useAuth } from '@/lib/AuthContext';
 import { isAdmin } from '@/lib/homeRoute';
 import PageHeader from '@/components/layout/PageHeader';
@@ -21,7 +21,7 @@ export default function SellerOrders() {
     if (!user?.id) return;
     let cancelled = false;
     setLoading(true);
-    app.entities.Order
+    api.entities.Order
       .filter(isAdmin(user) ? {} : { vendor_id: user.id }, { sort: '-created_date', limit: 200 })
       .then((page) => {
         if (!cancelled) setOrders(page.items || []);

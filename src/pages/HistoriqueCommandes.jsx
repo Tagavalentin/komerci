@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Archive } from 'lucide-react';
-import { app } from '@/api/appClient';
+import { api } from '@/api/client';
 import { formatPrice } from '@/lib/format';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -22,7 +22,7 @@ export default function HistoriqueCommandes() {
 
   useEffect(() => {
     let stopped = false;
-    app.entities.Order
+    api.entities.Order
       .filter({ statut: { $in: ['livree', 'annulee'] } }, { sort: '-created_date', limit: 60 })
       .then((page) => {
         if (!stopped) setOrders(page.items || []);

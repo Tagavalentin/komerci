@@ -1,9 +1,9 @@
 # Komerci
 
 Application marketplace (React + Vite) avec backend local **Express + MySQL/MariaDB**.
-Le frontend est une SPA qui consomme l'API via un client compatible (`src/api/client.js`),
-qui reproduit la surface du SDK App (`app.entities.*`, `app.auth.*`,
-`app.functions.invoke`, `app.integrations.Core.UploadPublicFile`).
+Le frontend est une SPA qui consomme l'API via `src/api/client.js`, qui expose
+la surface `api` (`api.entities.*`, `api.auth.*`, `api.functions.invoke`,
+`api.integrations.Core.UploadPublicFile`).
 
 ## Prérequis
 
@@ -49,8 +49,7 @@ Puis ouvrir l'URL affichée par Vite (http://localhost:5173 ou 5174).
 
 ## Structure
 
-- `src/api/client.js` — client HTTP remplaçant `@app/sdk`.
-- `src/api/appClient.js` — ré-export historique (`import { app } from '@/api/appClient'`).
+- `src/api/client.js` — client HTTP de l'API (`import { api } from '@/api/client'`).
 - `server/index.js` — routes auth, entités, fonctions, uploads, OAuth Google.
 - `server/entities.js` — couche entités (table `records` + règles d'accès).
 - `server/functions.js` — checkoutCart, initiatePayment, simulatePayment, updateOrderStatus, fedapayWebhook.

@@ -1,7 +1,7 @@
 // @ts-nocheck
 import React, { useState } from 'react';
 import { Loader2, Star } from 'lucide-react';
-import { app } from '@/api/appClient';
+import { api } from '@/api/client';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -23,9 +23,9 @@ export default function ReviewForm({ product, user, existing, onSaved }) {
     setError('');
     try {
       if (existing) {
-        await app.entities.ProductReview.update(existing.id, { note, commentaire: commentaire.trim() });
+        await api.entities.ProductReview.update(existing.id, { note, commentaire: commentaire.trim() });
       } else {
-        await app.entities.ProductReview.create({
+        await api.entities.ProductReview.create({
           product_id: product.id,
           product_nom: product.nom,
           note,

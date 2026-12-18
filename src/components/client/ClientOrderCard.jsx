@@ -1,7 +1,7 @@
 // @ts-nocheck
 import React, { useEffect, useState } from 'react';
 import { ChevronDown, XCircle } from 'lucide-react';
-import { app } from '@/api/appClient';
+import { api } from '@/api/client';
 import { formatDate, formatPrice } from '@/lib/format';
 import StatusBadge from '@/components/orders/StatusBadge';
 import OrderProgress from '@/components/client/OrderProgress';
@@ -15,7 +15,7 @@ export default function ClientOrderCard({ order }) {
   useEffect(() => {
     if (!open || items) return undefined;
     let stopped = false;
-    app.entities.OrderItem.filter({ order_id: order.id }).then((result) => {
+    api.entities.OrderItem.filter({ order_id: order.id }).then((result) => {
       if (stopped) return;
       setItems(Array.isArray(result) ? result : result.items || []);
     });

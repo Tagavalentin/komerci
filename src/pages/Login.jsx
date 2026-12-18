@@ -1,7 +1,7 @@
 // @ts-nocheck
 import React, { useState } from "react";
 import { Link } from "react-router-dom";
-import { app } from "@/api/appClient";
+import { api } from '@/api/client';
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -46,7 +46,7 @@ export default function Login() {
   };
 
   const handleGoogle = () => {
-    app.auth.loginWithProvider("google", returnTo);
+    api.auth.loginWithProvider("google", returnTo);
   };
 
   return (

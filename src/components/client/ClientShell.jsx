@@ -11,7 +11,7 @@ import {
   LifeBuoy,
   HelpCircle,
 } from 'lucide-react';
-import { app } from '@/api/appClient';
+import { api } from '@/api/client';
 import { useAuth } from '@/lib/AuthContext';
 import { useCart } from '@/lib/cart';
 import { Button } from '@/components/ui/button';
@@ -87,7 +87,7 @@ export default function ClientShell() {
               variant="ghost"
               size="icon"
               aria-label="Se déconnecter"
-              onClick={() => app.auth.logout(window.location.origin)}
+              onClick={() => api.auth.logout(window.location.origin)}
             >
               <LogOut className="h-4 w-4" />
             </Button>
