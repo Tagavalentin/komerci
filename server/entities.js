@@ -314,6 +314,7 @@ export const ENTITIES = {
   OrderItem:     { read: 'orderScoped', create: 'admin',   update: 'admin',        delete: 'admin' },
   ProductReview: { publicRead: true,  create: 'auth',      update: 'ownerOrAdmin', delete: 'ownerOrAdmin' },
   SupportMessage:{ read: 'ownOrAdmin', create: 'auth',     update: 'admin',        delete: 'admin' },
+  Promo:         { read: 'ownOrAdmin', create: 'admin',     update: 'admin',        delete: 'admin' },
 };
 
 export const ENTITY_NAMES = [...Object.keys(ENTITIES), 'User'];
