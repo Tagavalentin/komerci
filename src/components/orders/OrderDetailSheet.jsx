@@ -119,7 +119,10 @@ export default function OrderDetailSheet({ order, open, onOpenChange, onUpdated 
                     className="flex items-center justify-between gap-3 border-b border-border px-4 py-3 text-sm last:border-0"
                   >
                     <div className="min-w-0">
-                      <p className="truncate font-medium">{item.product_nom}</p>
+                      <p className="truncate font-medium">
+                        {item.product_nom}
+                        {item.variante ? <span className="text-muted-foreground"> · {item.variante}</span> : null}
+                      </p>
                       <p className="text-xs text-muted-foreground">
                         {item.quantite} × {formatPrice(item.prix_unitaire)}
                       </p>
