@@ -1,8 +1,9 @@
 // @ts-nocheck
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, Package, MessageSquare, Heart } from 'lucide-react';
+import { Plus, Package, MessageSquare, Heart, GitCompareArrows } from 'lucide-react';
 import { useFavorites } from '@/lib/favorites';
+import { useCompare } from '@/lib/compare';
 import { Image } from '@/components/ui/image';
 import { Button } from '@/components/ui/button';
 import StarRating from '@/components/reviews/StarRating';
@@ -14,6 +15,7 @@ import { useCart } from '@/lib/cart';
 export default function ProductCard({ product, rating }) {
   const { items, addItem } = useCart();
   const { isFavorite, toggleFavorite } = useFavorites();
+  const { isCompared, toggleCompare, isFull } = useCompare();
   const [open, setOpen] = useState(false);
   const [stats, setStats] = useState(rating);
   const inCart = items.find(
@@ -38,6 +40,20 @@ export default function ProductCard({ product, rating }) {
           <Heart
             className={
               isFavorite(product.id) ? 'h-4 w-4 fill-accent text-accent' : 'h-4 w-4 text-muted-foreground'
+            }
+          />
+        </button>
+        <button
+          type="button"
+          onClick={() => toggleCompare(product.id)}
+          disabled={!isCompared(product.id) && isFull}
+          aria-label={isCompared(product.id) ? 'Retirer de la comparaison' : 'Ajouter à la comparaison'}
+          title={isCompared(product.id) ? 'Retirer de la comparaison' : 'Comparer'}
+          className="absolute left-2 top-2 z-10 flex h-8 w-8 items-center justify-center rounded-full border border-border bg-card/90 backdrop-blur disabled:opacity-40"
+        >
+          <GitCompareArrows
+            className={
+              isCompared(product.id) ? 'h-4 w-4 text-accent' : 'h-4 w-4 text-muted-foreground'
             }
           />
         </button>
