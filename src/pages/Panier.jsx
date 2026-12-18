@@ -1,7 +1,7 @@
 // @ts-nocheck
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ShoppingBasket, Loader2, CheckCircle2, ArrowRight, TicketPercent, X } from 'lucide-react';
+import { ShoppingBasket, Loader2, CheckCircle2, ArrowRight, TicketPercent, X, Banknote } from 'lucide-react';
 import { api } from '@/api/client';
 import { useAuth } from '@/lib/AuthContext';
 import { useCart } from '@/lib/cart';
@@ -22,6 +22,7 @@ export default function Panier() {
     telephone: user?.phone || '',
     adresse: '',
     notes: '',
+    paiement: 'en_ligne',
   });
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
@@ -94,6 +95,7 @@ export default function Panier() {
         adresse: form.adresse,
         notes: form.notes,
         promo_code: promo?.code || undefined,
+        paiement_moyen: form.paiement === 'a_la_livraison' ? 'a_la_livraison' : undefined,
       });
       setConfirmation(response);
       clearCart();
@@ -161,6 +163,16 @@ export default function Panier() {
             </p>
             <p className="mt-1 text-xs text-muted-foreground">
               Transaction {payment.transaction} · carte ••••{payment.last4} · {formatPrice(payment.total)}
+            </p>
+          </div>
+        ) : confirmation.paiement_moyen === 'a_la_livraison' ? (
+          <div className="mt-5 rounded-2xl border border-primary/20 bg-primary/5 px-4 py-3 text-left">
+            <p className="flex items-center gap-2 text-sm font-semibold text-primary">
+              <Banknote className="h-4 w-4" />
+              Paiement à la livraison
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Réglez {formatPrice(confirmation.total)} en espèces à la remise de votre commande.
             </p>
           </div>
         ) : (
@@ -296,6 +308,30 @@ export default function Panier() {
                   rows={2}
                   placeholder="Horaires, instructions de livraison..."
                 />
+              </div>
+            </div>
+
+            <div className="mt-4 space-y-1.5">
+              <Label>Moyen de paiement</Label>
+              <div className="grid grid-cols-2 gap-2">
+                {[
+                  { value: 'en_ligne', label: 'En ligne', hint: 'Après la commande' },
+                  { value: 'a_la_livraison', label: 'À la livraison', hint: 'Espèces à la remise' },
+                ].map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    onClick={() => setForm((prev) => ({ ...prev, paiement: option.value }))}
+                    className={`rounded-xl border px-3 py-2.5 text-left text-sm transition-colors ${
+                      form.paiement === option.value
+                        ? 'border-accent bg-accent/5 font-semibold text-foreground'
+                        : 'border-border text-muted-foreground hover:border-accent/50'
+                    }`}
+                  >
+                    <span className="block">{option.label}</span>
+                    <span className="block text-[11px] font-normal text-muted-foreground">{option.hint}</span>
+                  </button>
+                ))}
               </div>
             </div>
 
