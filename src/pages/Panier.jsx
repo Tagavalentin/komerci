@@ -13,6 +13,7 @@ import { Textarea } from '@/components/ui/textarea';
 import CartLine from '@/components/cart/CartLine';
 import PaymentFedaPay from '@/components/client/PaymentFedaPay';
 import PaymentSandbox from '@/components/client/PaymentSandbox';
+import PaymentMobileMoney from '@/components/client/PaymentMobileMoney';
 
 export default function Panier() {
   const { user } = useAuth();
@@ -160,7 +161,10 @@ export default function Panier() {
               Paiement accepté (sandbox)
             </p>
             <p className="mt-1 text-xs text-muted-foreground">
-              Transaction {payment.transaction} · carte ••••{payment.last4} · {formatPrice(payment.total)}
+              Transaction {payment.transaction}
+              {payment.last4 ? ` · carte ••••${payment.last4}` : ''}
+              {payment.operateur ? ` · ${payment.operateur} ${payment.telephone}` : ''}
+              {' '}· {formatPrice(payment.total)}
             </p>
           </div>
         ) : (
@@ -168,6 +172,11 @@ export default function Panier() {
             <PaymentFedaPay
               references={(confirmation.orders || []).map((order) => order.reference)}
               total={confirmation.total}
+            />
+            <PaymentMobileMoney
+              references={(confirmation.orders || []).map((order) => order.reference)}
+              total={confirmation.total}
+              onPaid={setPayment}
             />
             <details className="mt-4 rounded-2xl border border-border bg-card">
               <summary className="cursor-pointer px-5 py-3 text-sm font-semibold text-muted-foreground">

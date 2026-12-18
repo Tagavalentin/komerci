@@ -512,7 +512,11 @@ export async function simulatePayment(req, res) {
     const transaction = `SBX-${Date.now().toString().slice(-8)}`;
     const updated = [];
     for (const order of orders) {
-      const u = await updateRecord('Order', order.id, { statut: 'payee' });
+      const u = await updateRecord('Order', order.id, {
+        statut: 'payee',
+        paiement_moyen: 'carte_bancaire',
+        paiement_ref: transaction,
+      });
       updated.push(u);
     }
     await Promise.allSettled(updated.map((order) => sendOrderStatusEmail(order, 'payee')));
@@ -522,6 +526,79 @@ export async function simulatePayment(req, res) {
       sandbox: true,
       transaction,
       last4: numero.slice(-4),
+      references,
+      total: updated.reduce((sum, order) => sum + (Number(order.total) || 0), 0),
+    });
+  } catch (error) {
+    jsonError(res, 500, error.message);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Mobile Money (sandbox) : MTN MoMo / Orange Money. Comme simulatePayment,
+// aucun débit réel — tant qu'aucun agrégateur (FedaPay MoMo, MTN MoMo API…)
+// n'est branché, ce flux est réservé au mode test.
+// ---------------------------------------------------------------------------
+const MOMO_OPERATORS = {
+  mtn: { label: 'MTN MoMo', prefixes: ['90', '92', '93', '70'] },
+  orange: { label: 'Orange Money', prefixes: ['97', '98', '79'] },
+};
+
+function normalizeMomoPhone(raw) {
+  let digits = String(raw || '').replace(/\D/g, '');
+  if (digits.startsWith('00228')) digits = digits.slice(5);
+  else if (digits.startsWith('228')) digits = digits.slice(3);
+  return digits;
+}
+
+// POST /api/functions/payMobileMoney
+export async function payMobileMoney(req, res) {
+  try {
+    if (process.env.FEDAPAY_ENV === 'live') {
+      return jsonError(res, 503, 'Le paiement Mobile Money sera bientôt disponible.');
+    }
+    const user = await getUserOr401(req, res);
+    if (!user) return;
+
+    const body = req.body || {};
+    const references = Array.isArray(body.references)
+      ? body.references.filter((ref) => typeof ref === 'string' && ref.trim()).slice(0, MAX_ORDERS)
+      : [];
+    if (references.length === 0) return jsonError(res, 400, 'Commande introuvable');
+
+    const operateur = String(body.operateur || '').trim().toLowerCase();
+    const operator = MOMO_OPERATORS[operateur];
+    if (!operator) return jsonError(res, 400, 'Opérateur Mobile Money invalide (mtn ou orange).');
+
+    const telephone = normalizeMomoPhone(body.telephone);
+    if (telephone.length !== 8 || !operator.prefixes.some((p) => telephone.startsWith(p))) {
+      return jsonError(res, 400, `Numéro ${operator.label} invalide : 8 chiffres attendus avec un préfixe ${operator.label} (ex. 90 00 00 00).`);
+    }
+
+    const orders = await pendingOrdersForUser(user, references);
+    if (orders.length !== references.length) return jsonError(res, 404, 'Commande introuvable');
+    if (orders.some((order) => order.statut !== 'en_attente')) {
+      return jsonError(res, 409, 'Cette commande a déjà été traitée');
+    }
+
+    const transaction = `MOMO-${Date.now().toString().slice(-8)}`;
+    const updated = [];
+    for (const order of orders) {
+      updated.push(await updateRecord('Order', order.id, {
+        statut: 'payee',
+        paiement_moyen: 'mobile_money',
+        paiement_operateur: operator.label,
+        paiement_ref: transaction,
+      }));
+    }
+    await Promise.allSettled(updated.map((order) => sendOrderStatusEmail(order, 'payee')));
+
+    res.json({
+      statut: 'payee',
+      sandbox: true,
+      transaction,
+      operateur: operator.label,
+      telephone,
       references,
       total: updated.reduce((sum, order) => sum + (Number(order.total) || 0), 0),
     });
@@ -601,6 +678,7 @@ export async function fedapayWebhook(req, res) {
     for (const order of orders) {
       updated.push(await updateRecord('Order', order.id, {
         statut: 'payee',
+        paiement_moyen: 'en_ligne',
         paiement_ref: String(transaction.id),
       }));
     }
