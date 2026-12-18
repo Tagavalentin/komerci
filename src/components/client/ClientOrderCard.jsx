@@ -77,7 +77,9 @@ export default function ClientOrderCard({ order }) {
               {items.map((item) => (
                 <li key={item.id} className="flex items-baseline justify-between gap-3 text-xs">
                   <span className="min-w-0 truncate">
-                    {item.product_nom} <span className="text-muted-foreground">× {item.quantite}</span>
+                    {item.product_nom}
+                    {item.variante ? <span className="text-muted-foreground"> · {item.variante}</span> : null}{' '}
+                    <span className="text-muted-foreground">× {item.quantite}</span>
                   </span>
                   <span className="shrink-0 font-semibold">
                     {formatPrice(item.prix_unitaire * item.quantite)}
