@@ -8,6 +8,7 @@ import { useCart } from '@/lib/cart';
 
 export default function CartLine({ item }) {
   const { setQuantite, removeItem } = useCart();
+  const cle = item.cle || item.product_id;
   const limit = Math.max(1, Number(item.stock) || 1);
 
   return (
@@ -24,6 +25,9 @@ export default function CartLine({ item }) {
 
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-semibold">{item.nom}</p>
+        {item.variante && (
+          <p className="truncate text-[11px] font-medium text-accent">{item.variante}</p>
+        )}
         <p className="text-xs text-muted-foreground">{formatPrice(item.prix)} l'unité</p>
 
         <div className="mt-2 flex items-center gap-2">
@@ -35,7 +39,7 @@ export default function CartLine({ item }) {
               className="h-7 w-7 rounded-full"
               aria-label="Diminuer la quantité"
               disabled={item.quantite <= 1}
-              onClick={() => setQuantite(item.product_id, item.quantite - 1)}
+              onClick={() => setQuantite(cle, item.quantite - 1)}
             >
               <Minus className="h-3.5 w-3.5" />
             </Button>
@@ -47,7 +51,7 @@ export default function CartLine({ item }) {
               className="h-7 w-7 rounded-full"
               aria-label="Augmenter la quantité"
               disabled={item.quantite >= limit}
-              onClick={() => setQuantite(item.product_id, item.quantite + 1)}
+              onClick={() => setQuantite(cle, item.quantite + 1)}
             >
               <Plus className="h-3.5 w-3.5" />
             </Button>
@@ -59,7 +63,7 @@ export default function CartLine({ item }) {
             size="icon"
             className="h-7 w-7 text-muted-foreground hover:text-destructive"
             aria-label="Retirer du panier"
-            onClick={() => removeItem(item.product_id)}
+            onClick={() => removeItem(cle)}
           >
             <Trash2 className="h-3.5 w-3.5" />
           </Button>
