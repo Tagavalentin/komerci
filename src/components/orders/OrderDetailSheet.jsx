@@ -11,7 +11,7 @@ import {
 } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
 import { formatDate, formatPrice } from '@/lib/format';
-import { STATUS_ACTIONS, nextStatuses } from '@/lib/orders';
+import { STATUS_ACTIONS, nextStatuses, paymentMethodLabel } from '@/lib/orders';
 import StatusBadge from '@/components/orders/StatusBadge';
 
 export default function OrderDetailSheet({ order, open, onOpenChange, onUpdated }) {
@@ -95,6 +95,12 @@ export default function OrderDetailSheet({ order, open, onOpenChange, onUpdated 
                 <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                 {order.adresse_livraison || 'Adresse non renseignée'}
               </p>
+              {paymentMethodLabel(order) && (
+                <p>
+                  Paiement : {paymentMethodLabel(order)}
+                  {order.paiement_ref ? ` · réf. ${order.paiement_ref}` : ''}
+                </p>
+              )}
             </div>
           </div>
 
