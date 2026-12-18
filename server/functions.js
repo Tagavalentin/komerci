@@ -47,6 +47,63 @@ const decrementStock = (productId, qty) => adjustStock(productId, -qty, qty);
 const restockProduct = (productId, qty) => adjustStock(productId, qty);
 
 // ---------------------------------------------------------------------------
+// Codes promo : entité `Promo` {code, type: 'percent'|'fixed', valeur, actif,
+// expire_le, limite, utilise}. Validation partagée entre validatePromo et
+// checkoutCart.
+// ---------------------------------------------------------------------------
+const normalizeCode = (code) => String(code || '').trim().toUpperCase();
+
+function promoDiscount(promo, total) {
+  const base = Math.max(0, Number(total) || 0);
+  const valeur = Number(promo.valeur) || 0;
+  if (promo.type === 'percent') {
+    return Math.min(Math.round((base * valeur) / 100), base);
+  }
+  return Math.min(Math.round(valeur), base);
+}
+
+async function resolvePromo(code, total) {
+  const wanted = normalizeCode(code);
+  if (!wanted) return null;
+  const promos = await findRecords('Promo', {});
+  const promo = promos.find((p) => normalizeCode(p.code) === wanted);
+  if (!promo) throw new Error('Code promo inconnu');
+  if (promo.actif === false) throw new Error('Ce code promo est désactivé');
+  if (promo.expire_le && new Date(promo.expire_le).getTime() < Date.now()) {
+    throw new Error('Ce code promo a expiré');
+  }
+  if (Number(promo.limite) > 0 && (Number(promo.utilise) || 0) >= Number(promo.limite)) {
+    throw new Error('Ce code promo a atteint sa limite d’utilisation');
+  }
+  return { promo, discount: promoDiscount(promo, total), base: Math.max(0, Number(total) || 0) };
+}
+
+// POST /api/functions/validatePromo — aperçu de remise avant commande.
+export async function validatePromo(req, res) {
+  try {
+    const user = await getUserOr401(req, res);
+    if (!user) return;
+
+    const body = req.body || {};
+    const total = Number(body.total);
+    if (!Number.isFinite(total) || total <= 0) {
+      return jsonError(res, 400, 'Montant de commande invalide');
+    }
+
+    const { promo, discount, base } = await resolvePromo(body.code, total);
+    res.json({
+      code: promo.code,
+      type: promo.type,
+      valeur: Number(promo.valeur) || 0,
+      discount,
+      total: base - discount,
+    });
+  } catch (error) {
+    jsonError(res, error.message === 'Code promo inconnu' ? 404 : 400, error.message);
+  }
+}
+
+// ---------------------------------------------------------------------------
 // checkoutCart : crée une commande par vendeur, réserve le stock.
 // ---------------------------------------------------------------------------
 export async function checkoutCart(req, res) {
@@ -104,6 +161,22 @@ export async function checkoutCart(req, res) {
       groups.get(key).lines.push({ product, quantite });
     }
 
+    // Code promo éventuel : la remise est calculée sur le total global puis
+    // répartie au prorata du total de chaque commande vendeur.
+    const grandTotal = [...wanted].reduce(
+      (sum, [produitId, quantite]) => sum + (Number(byId.get(produitId)?.prix) || 0) * quantite,
+      0,
+    );
+    let promoResult = null;
+    const promoCode = normalizeCode(body.promo_code);
+    if (promoCode) {
+      try {
+        promoResult = await resolvePromo(promoCode, grandTotal);
+      } catch (e) {
+        return jsonError(res, 400, e.message);
+      }
+    }
+
     const suffix = String(Date.now()).slice(-6);
     const created = [];
     const createdOrders = [];
@@ -123,9 +196,22 @@ export async function checkoutCart(req, res) {
       );
     };
 
-    for (const group of groups.values()) {
+    const groupList = [...groups.values()];
+    let allocatedDiscount = 0;
+    for (const [groupIndex, group] of groupList.entries()) {
       index += 1;
-      const total = group.lines.reduce((sum, line) => sum + (Number(line.product.prix) || 0) * line.quantite, 0);
+      const grossTotal = group.lines.reduce((sum, line) => sum + (Number(line.product.prix) || 0) * line.quantite, 0);
+      let remise = 0;
+      if (promoResult) {
+        remise = Math.max(
+          0,
+          groupIndex === groupList.length - 1
+            ? promoResult.discount - allocatedDiscount
+            : Math.round((promoResult.discount * grossTotal) / grandTotal),
+        );
+        allocatedDiscount += remise;
+      }
+      const total = Math.max(0, grossTotal - remise);
       const itemsCount = group.lines.reduce((sum, line) => sum + line.quantite, 0);
       const reference = groups.size > 1 ? `ML-${suffix}-${index}` : `ML-${suffix}`;
 
@@ -140,6 +226,8 @@ export async function checkoutCart(req, res) {
         adresse_livraison: adresse,
         notes,
         total,
+        remise,
+        promo_code: promoResult ? promoResult.promo.code : '',
         items_count: itemsCount,
         statut: 'en_attente',
       });
@@ -180,9 +268,17 @@ export async function checkoutCart(req, res) {
       decremented.push({ id: produitId, quantite });
     }
 
+    if (promoResult) {
+      await updateRecord('Promo', promoResult.promo.id, {
+        utilise: (Number(promoResult.promo.utilise) || 0) + 1,
+      }).catch(() => {});
+    }
+
     res.json({
       orders: created,
       total: created.reduce((sum, order) => sum + order.total, 0),
+      remise: promoResult ? promoResult.discount : 0,
+      promo_code: promoResult ? promoResult.promo.code : '',
     });
   } catch (error) {
     jsonError(res, 500, error.message);

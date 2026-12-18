@@ -19,6 +19,7 @@ import {
 import { rateLimit } from './rateLimit.js';
 import {
   checkoutCart, initiatePayment, simulatePayment, updateOrderStatus, fedapayWebhook,
+  validatePromo,
 } from './functions.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -488,6 +489,7 @@ app.post('/api/functions/checkoutCart', requireAuth, checkoutLimiter, checkoutCa
 app.post('/api/functions/initiatePayment', requireAuth, paymentLimiter, initiatePayment);
 app.post('/api/functions/simulatePayment', requireAuth, paymentLimiter, simulatePayment);
 app.post('/api/functions/updateOrderStatus', requireAuth, updateOrderStatus);
+app.post('/api/functions/validatePromo', requireAuth, validatePromo);
 app.post('/api/functions/fedapayWebhook', fedapayWebhook);
 
 // ---------------------------------------------------------------------------
