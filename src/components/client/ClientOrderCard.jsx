@@ -1,10 +1,11 @@
 // @ts-nocheck
 import React, { useEffect, useState } from 'react';
-import { ChevronDown, XCircle } from 'lucide-react';
+import { ChevronDown, FileDown, XCircle } from 'lucide-react';
 import { api } from '@/api/client';
 import { formatDate, formatPrice } from '@/lib/format';
 import StatusBadge from '@/components/orders/StatusBadge';
 import OrderProgress from '@/components/client/OrderProgress';
+import { downloadOrderInvoice } from '@/lib/invoice';
 import { cn } from '@/lib/utils';
 
 export default function ClientOrderCard({ order }) {
@@ -96,6 +97,17 @@ export default function ClientOrderCard({ order }) {
           )}
           {order.notes && (
             <p className="mt-1 text-xs text-muted-foreground">Note : {order.notes}</p>
+          )}
+
+          {Array.isArray(items) && items.length > 0 && (
+            <button
+              type="button"
+              onClick={() => downloadOrderInvoice(order, items)}
+              className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-accent hover:underline"
+            >
+              <FileDown className="h-3.5 w-3.5" />
+              Télécharger la facture (PDF)
+            </button>
           )}
         </div>
       )}
