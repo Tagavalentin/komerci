@@ -1,8 +1,8 @@
 // @ts-nocheck
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ShoppingBasket, Loader2, CheckCircle2, ArrowRight } from 'lucide-react';
-import { base44 } from '@/api/base44Client';
+import { ShoppingBasket, Loader2, CheckCircle2, ArrowRight, TicketPercent, X } from 'lucide-react';
+import { api } from '@/api/client';
 import { useAuth } from '@/lib/AuthContext';
 import { useCart } from '@/lib/cart';
 import { formatPrice } from '@/lib/format';
@@ -27,6 +27,10 @@ export default function Panier() {
   const [error, setError] = useState('');
   const [confirmation, setConfirmation] = useState(null);
   const [payment, setPayment] = useState(null);
+  const [promoInput, setPromoInput] = useState('');
+  const [promo, setPromo] = useState(null); // {code, discount, total}
+  const [promoError, setPromoError] = useState('');
+  const [promoLoading, setPromoLoading] = useState(false);
 
   const groups = useMemo(() => {
     const map = new Map();
@@ -39,6 +43,31 @@ export default function Panier() {
   }, [items]);
 
   const update = (field) => (event) => setForm((prev) => ({ ...prev, [field]: event.target.value }));
+
+  // La remise dépend du contenu du panier : on l'invalide dès qu'il change.
+  useEffect(() => {
+    setPromo(null);
+    setPromoInput('');
+    setPromoError('');
+  }, [subtotal]);
+
+  const discountedTotal = promo ? promo.total : subtotal;
+
+  async function applyPromo() {
+    const code = promoInput.trim();
+    if (!code) return;
+    setPromoLoading(true);
+    setPromoError('');
+    try {
+      const result = await api.functions.invoke('validatePromo', { code, total: subtotal });
+      setPromo(result);
+    } catch (e) {
+      setPromo(null);
+      setPromoError(e?.data?.error || e?.message || 'Code promo invalide.');
+    } finally {
+      setPromoLoading(false);
+    }
+  }
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -54,17 +83,22 @@ export default function Panier() {
 
     setSending(true);
     try {
-      const response = await base44.functions.invoke('checkoutCart', {
-        items: items.map((item) => ({ product_id: item.product_id, quantite: item.quantite })),
+      const response = await api.functions.invoke('checkoutCart', {
+        items: items.map((item) => ({
+          product_id: item.product_id,
+          quantite: item.quantite,
+          variante: item.variante || undefined,
+        })),
         nom: form.nom,
         telephone: form.telephone,
         adresse: form.adresse,
         notes: form.notes,
+        promo_code: promo?.code || undefined,
       });
-      setConfirmation(response.data);
+      setConfirmation(response);
       clearCart();
     } catch (e) {
-      setError(e?.response?.data?.error || "La commande n'a pas pu être envoyée.");
+      setError(e?.data?.error || e?.message || "La commande n'a pas pu être envoyée.");
     } finally {
       setSending(false);
     }
@@ -105,9 +139,17 @@ export default function Panier() {
               <p className="shrink-0 font-heading text-base">{formatPrice(order.total)}</p>
             </div>
           ))}
-          <div className="flex items-center justify-between gap-3 border-t border-border bg-secondary/40 px-4 py-3">
-            <span className="text-sm text-muted-foreground">Total</span>
-            <span className="font-heading text-base">{formatPrice(confirmation.total)}</span>
+          <div className="border-t border-border bg-secondary/40 px-4 py-3">
+            {!!confirmation.remise && (
+              <div className="flex items-center justify-between text-sm text-primary">
+                <span>Remise ({confirmation.promo_code})</span>
+                <span>-{formatPrice(confirmation.remise)}</span>
+              </div>
+            )}
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-sm text-muted-foreground">Total</span>
+              <span className="font-heading text-base">{formatPrice(confirmation.total)}</span>
+            </div>
           </div>
         </div>
 
@@ -257,9 +299,60 @@ export default function Panier() {
               </div>
             </div>
 
-            <div className="mt-5 flex items-center justify-between border-t border-border pt-4">
-              <span className="text-sm text-muted-foreground">Total</span>
-              <span className="font-heading text-2xl leading-none">{formatPrice(subtotal)}</span>
+            <div className="mt-4 space-y-1.5">
+              {promo ? (
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2">
+                  <span className="flex items-center gap-1.5 text-xs font-semibold text-primary">
+                    <TicketPercent className="h-3.5 w-3.5" />
+                    {promo.code} appliqué
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => { setPromo(null); setPromoInput(''); }}
+                    className="text-muted-foreground hover:text-foreground"
+                    aria-label="Retirer le code promo"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ) : (
+                <div className="flex gap-2">
+                  <Input
+                    value={promoInput}
+                    onChange={(event) => setPromoInput(event.target.value.toUpperCase())}
+                    onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); applyPromo(); } }}
+                    placeholder="Code promo"
+                    className="h-9 uppercase"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-9 shrink-0 rounded-full"
+                    onClick={applyPromo}
+                    disabled={promoLoading || !promoInput.trim()}
+                  >
+                    {promoLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Appliquer'}
+                  </Button>
+                </div>
+              )}
+              {promoError && <p className="text-xs text-destructive">{promoError}</p>}
+            </div>
+
+            <div className="mt-5 space-y-1.5 border-t border-border pt-4">
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-muted-foreground">Sous-total</span>
+                <span>{formatPrice(subtotal)}</span>
+              </div>
+              {promo && (
+                <div className="flex items-center justify-between text-sm text-primary">
+                  <span>Remise ({promo.code})</span>
+                  <span>-{formatPrice(subtotal - discountedTotal)}</span>
+                </div>
+              )}
+              <div className="flex items-center justify-between">
+                <span className="text-sm text-muted-foreground">Total</span>
+                <span className="font-heading text-2xl leading-none">{formatPrice(discountedTotal)}</span>
+              </div>
             </div>
 
             {error && <p className="mt-3 text-sm text-destructive">{error}</p>}

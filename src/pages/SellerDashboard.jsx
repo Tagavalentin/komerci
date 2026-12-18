@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Package, ReceiptText, TrendingUp, AlertTriangle, ArrowRight } from 'lucide-react';
-import { base44 } from '@/api/base44Client';
+import { api } from '@/api/client';
 import { useAuth } from '@/lib/AuthContext';
 import { isAdmin } from '@/lib/homeRoute';
 import { formatPrice } from '@/lib/format';
@@ -30,11 +30,11 @@ export default function SellerDashboard() {
     const admin = isAdmin(user);
 
     Promise.all([
-      base44.entities.Product.filter(admin ? {} : { created_by_id: user.id }, {
+      api.entities.Product.filter(admin ? {} : { created_by_id: user.id }, {
         sort: '-created_date',
         limit: 100,
       }),
-      base44.entities.Order.filter(admin ? {} : { vendor_id: user.id }, {
+      api.entities.Order.filter(admin ? {} : { vendor_id: user.id }, {
         sort: '-created_date',
         limit: 100,
       }),

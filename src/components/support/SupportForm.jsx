@@ -1,7 +1,7 @@
 // @ts-nocheck
 import React, { useState } from 'react';
 import { CheckCircle2, Loader2, Send } from 'lucide-react';
-import { base44 } from '@/api/base44Client';
+import { api } from '@/api/client';
 import { useAuth } from '@/lib/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -27,7 +27,7 @@ export default function SupportForm() {
     setSending(true);
     setError('');
     try {
-      await base44.entities.SupportMessage.create({
+      await api.entities.SupportMessage.create({
         nom: nom.trim(),
         email: email.trim(),
         sujet: sujet.trim(),

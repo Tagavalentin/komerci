@@ -1,7 +1,7 @@
 // @ts-nocheck
 import React, { useEffect, useState } from 'react';
 import { ChevronDown, XCircle } from 'lucide-react';
-import { base44 } from '@/api/base44Client';
+import { api } from '@/api/client';
 import { formatDate, formatPrice } from '@/lib/format';
 import StatusBadge from '@/components/orders/StatusBadge';
 import OrderProgress from '@/components/client/OrderProgress';
@@ -15,7 +15,7 @@ export default function ClientOrderCard({ order }) {
   useEffect(() => {
     if (!open || items) return undefined;
     let stopped = false;
-    base44.entities.OrderItem.filter({ order_id: order.id }).then((result) => {
+    api.entities.OrderItem.filter({ order_id: order.id }).then((result) => {
       if (stopped) return;
       setItems(Array.isArray(result) ? result : result.items || []);
     });
@@ -77,7 +77,9 @@ export default function ClientOrderCard({ order }) {
               {items.map((item) => (
                 <li key={item.id} className="flex items-baseline justify-between gap-3 text-xs">
                   <span className="min-w-0 truncate">
-                    {item.product_nom} <span className="text-muted-foreground">× {item.quantite}</span>
+                    {item.product_nom}
+                    {item.variante ? <span className="text-muted-foreground"> · {item.variante}</span> : null}{' '}
+                    <span className="text-muted-foreground">× {item.quantite}</span>
                   </span>
                   <span className="shrink-0 font-semibold">
                     {formatPrice(item.prix_unitaire * item.quantite)}
