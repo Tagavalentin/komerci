@@ -55,7 +55,11 @@ export default function Panier() {
     setSending(true);
     try {
       const response = await api.functions.invoke('checkoutCart', {
-        items: items.map((item) => ({ product_id: item.product_id, quantite: item.quantite })),
+        items: items.map((item) => ({
+          product_id: item.product_id,
+          quantite: item.quantite,
+          variante: item.variante || undefined,
+        })),
         nom: form.nom,
         telephone: form.telephone,
         adresse: form.adresse,
