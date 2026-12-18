@@ -1,6 +1,6 @@
 // @ts-nocheck
 import React, { useEffect, useState } from 'react';
-import { Loader2, ImagePlus, X } from 'lucide-react';
+import { Loader2, ImagePlus, Plus, X } from 'lucide-react';
 import { api } from '@/api/client';
 import { useAuth } from '@/lib/AuthContext';
 import {
@@ -28,6 +28,7 @@ const EMPTY = { nom: '', description: '', prix: '', stock: '', category_id: '', 
 export default function ProductFormDialog({ open, onOpenChange, product, categories, onSaved }) {
   const { user } = useAuth();
   const [values, setValues] = useState(EMPTY);
+  const [varianteRows, setVarianteRows] = useState([]);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
@@ -46,6 +47,13 @@ export default function ProductFormDialog({ open, onOpenChange, product, categor
             image: product.image || '',
           }
         : EMPTY,
+    );
+    setVarianteRows(
+      (Array.isArray(product?.variantes) ? product.variantes : []).map((v) => ({
+        nom: v?.nom || '',
+        prix: v?.prix ?? '',
+        stock: v?.stock ?? '',
+      })),
     );
   }, [open, product?.id]);
 
@@ -85,6 +93,23 @@ export default function ProductFormDialog({ open, onOpenChange, product, categor
     }
 
     const category = categories.find((c) => c.id === values.category_id);
+    const variantes = varianteRows
+      .map((row) => ({
+        nom: String(row.nom || '').trim(),
+        prix: row.prix === '' || row.prix === null || row.prix === undefined ? null : Number(row.prix),
+        stock: row.stock === '' || row.stock === null || row.stock === undefined ? null : Number(row.stock),
+      }))
+      .filter((row) => row.nom);
+    for (const row of variantes) {
+      if (row.prix !== null && (!Number.isFinite(row.prix) || row.prix < 0)) {
+        setError(`Prix de variante invalide pour « ${row.nom} ».`);
+        return;
+      }
+      if (row.stock !== null && (!Number.isFinite(row.stock) || row.stock < 0)) {
+        setError(`Stock de variante invalide pour « ${row.nom} ».`);
+        return;
+      }
+    }
     const payload = {
       nom: values.nom.trim(),
       description: values.description.trim(),
@@ -94,6 +119,7 @@ export default function ProductFormDialog({ open, onOpenChange, product, categor
       category_id: values.category_id || '',
       category_nom: category?.nom || '',
       vendeur_nom: user?.store_name || user?.full_name || user?.email || '',
+      variantes,
     };
 
     setSaving(true);
@@ -177,6 +203,77 @@ export default function ProductFormDialog({ open, onOpenChange, product, categor
                 ))}
               </SelectContent>
             </Select>
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <Label>Variantes (optionnel)</Label>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-7 rounded-full text-xs"
+                onClick={() => setVarianteRows((prev) => [...prev, { nom: '', prix: '', stock: '' }])}
+              >
+                <Plus className="mr-1 h-3.5 w-3.5" />
+                Ajouter
+              </Button>
+            </div>
+            <p className="text-[11px] text-muted-foreground">
+              Tailles, couleurs… Prix et stock facultatifs : par défaut ceux du produit s'appliquent.
+            </p>
+            {varianteRows.length > 0 && (
+              <div className="space-y-2">
+                {varianteRows.map((row, index) => (
+                  <div key={index} className="flex items-center gap-2">
+                    <Input
+                      value={row.nom}
+                      onChange={(e) =>
+                        setVarianteRows((prev) =>
+                          prev.map((r, i) => (i === index ? { ...r, nom: e.target.value } : r)),
+                        )
+                      }
+                      placeholder="Nom (ex. Rouge, XL)"
+                      className="h-9 flex-1"
+                    />
+                    <Input
+                      type="number"
+                      min="0"
+                      value={row.prix}
+                      onChange={(e) =>
+                        setVarianteRows((prev) =>
+                          prev.map((r, i) => (i === index ? { ...r, prix: e.target.value } : r)),
+                        )
+                      }
+                      placeholder="Prix"
+                      className="h-9 w-24"
+                    />
+                    <Input
+                      type="number"
+                      min="0"
+                      value={row.stock}
+                      onChange={(e) =>
+                        setVarianteRows((prev) =>
+                          prev.map((r, i) => (i === index ? { ...r, stock: e.target.value } : r)),
+                        )
+                      }
+                      placeholder="Stock"
+                      className="h-9 w-20"
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8 shrink-0 text-muted-foreground hover:text-destructive"
+                      aria-label="Retirer la variante"
+                      onClick={() => setVarianteRows((prev) => prev.filter((_, i) => i !== index))}
+                    >
+                      <X className="h-4 w-4" />
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="space-y-2">

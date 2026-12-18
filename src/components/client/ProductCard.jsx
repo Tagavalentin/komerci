@@ -7,6 +7,7 @@ import { Image } from '@/components/ui/image';
 import { Button } from '@/components/ui/button';
 import StarRating from '@/components/reviews/StarRating';
 import ProductDetailDialog from '@/components/reviews/ProductDetailDialog';
+import { hasVariants } from '@/lib/productVariants';
 import { formatPrice } from '@/lib/format';
 import { useCart } from '@/lib/cart';
 
@@ -15,9 +16,12 @@ export default function ProductCard({ product, rating }) {
   const { isFavorite, toggleFavorite } = useFavorites();
   const [open, setOpen] = useState(false);
   const [stats, setStats] = useState(rating);
-  const inCart = items.find((item) => item.product_id === product.id);
+  const inCart = items.find(
+    (item) => item.product_id === product.id && !item.variante,
+  );
   const stock = Number(product.stock) || 0;
   const soldOut = stock <= 0;
+  const hasVar = hasVariants(product);
   const maxed = !!inCart && inCart.quantite >= stock;
   const current = stats || rating;
   const moyenne = current?.count ? current.somme / current.count : 0;
@@ -75,12 +79,17 @@ export default function ProductCard({ product, rating }) {
           size="sm"
           className="mt-3 w-full rounded-full"
           disabled={soldOut || maxed}
-          onClick={() => addItem(product)}
+          onClick={() => (hasVar ? setOpen(true) : addItem(product))}
         >
           {soldOut ? (
             'Indisponible'
           ) : maxed ? (
             'Stock maximum'
+          ) : hasVar ? (
+            <>
+              <Plus className="h-3.5 w-3.5" />
+              Choisir
+            </>
           ) : (
             <>
               <Plus className="h-3.5 w-3.5" />
