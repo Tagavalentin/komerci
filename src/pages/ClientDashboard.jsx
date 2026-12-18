@@ -19,6 +19,7 @@ export default function ClientDashboard() {
   const [orders, setOrders] = useState([]);
   const [items, setItems] = useState([]);
   const [products, setProducts] = useState([]);
+  const [favProducts, setFavProducts] = useState([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -45,6 +46,24 @@ export default function ClientDashboard() {
     };
   }, []);
 
+  // Les favoris sont chargés par ID : la liste `products` est limitée aux
+  // 100 derniers articles et ne suffit pas à afficher tous les favoris.
+  useEffect(() => {
+    if (!favorites.length) {
+      setFavProducts([]);
+      return undefined;
+    }
+    let cancelled = false;
+    api.entities.Product.filter({ id: { $in: favorites } }, { limit: favorites.length })
+      .then((page) => {
+        if (!cancelled) setFavProducts(page.items || []);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [favorites]);
+
   const valides = orders.filter((order) => order.statut !== 'annulee');
   const depense = valides.reduce((sum, order) => sum + (Number(order.total) || 0), 0);
   const enCours = orders.filter((order) => EN_COURS.includes(order.statut)).length;
@@ -63,7 +82,13 @@ export default function ClientDashboard() {
     .filter((product) => categories.length === 0 || categories.includes(product.category_nom))
     .sort((a, b) => (poidsCategories.get(b.category_nom) || 0) - (poidsCategories.get(a.category_nom) || 0));
   const recommandations = (cibles.length ? cibles : disponibles).slice(0, 4);
-  const favoris = products.filter((product) => favorites.includes(product.id));
+  const favorisIds = new Set(favorites);
+  const favoris = [
+    ...favProducts,
+    ...products.filter(
+      (product) => favorisIds.has(product.id) && !favProducts.some((fav) => fav.id === product.id),
+    ),
+  ];
 
   return (
     <div>
