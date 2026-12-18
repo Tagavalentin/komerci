@@ -24,6 +24,7 @@ import ProductReviewsPage from '@/pages/ProductReviewsPage';
 import MesCommandes from '@/pages/MesCommandes';
 import HistoriqueCommandes from '@/pages/HistoriqueCommandes';
 import ClientDashboard from '@/pages/ClientDashboard';
+import Comparateur from '@/pages/Comparateur';
 import Support from '@/pages/Support';
 import Faq from '@/pages/Faq';
 import MentionsLegales from '@/pages/MentionsLegales';
@@ -92,6 +93,7 @@ const AuthenticatedApp = () => {
           <Route path="/mes-commandes" element={<MesCommandes />} />
           <Route path="/historique-commandes" element={<HistoriqueCommandes />} />
           <Route path="/client-dashboard" element={<ClientDashboard />} />
+          <Route path="/comparateur" element={<Comparateur />} />
           <Route path="/support" element={<Support />} />
           <Route path="/faq" element={<Faq />} />
           <Route path="/mentions-legales" element={<MentionsLegales />} />
