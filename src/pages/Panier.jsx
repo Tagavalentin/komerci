@@ -1,7 +1,7 @@
 // @ts-nocheck
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { ShoppingBasket, Loader2, CheckCircle2, ArrowRight, TicketPercent, X, Banknote } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { ShoppingBasket, Loader2, CheckCircle2, ArrowRight, TicketPercent, X, Banknote, Share2 } from 'lucide-react';
 import { api } from '@/api/client';
 import { useAuth } from '@/lib/AuthContext';
 import { useCart } from '@/lib/cart';
@@ -14,10 +14,14 @@ import CartLine from '@/components/cart/CartLine';
 import PaymentFedaPay from '@/components/client/PaymentFedaPay';
 import PaymentSandbox from '@/components/client/PaymentSandbox';
 import PaymentMobileMoney from '@/components/client/PaymentMobileMoney';
+import { encodeSharedCart, decodeSharedCart } from '@/lib/cartShare';
 
 export default function Panier() {
   const { user } = useAuth();
-  const { items, count, subtotal, vendors, clearCart } = useCart();
+  const { items, count, subtotal, vendors, clearCart, importItems } = useCart();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [shareFeedback, setShareFeedback] = useState('');
+  const [importNotice, setImportNotice] = useState('');
   const [form, setForm] = useState({
     nom: user?.full_name || '',
     telephone: user?.phone || '',
@@ -52,6 +56,61 @@ export default function Panier() {
     setPromoInput('');
     setPromoError('');
   }, [subtotal]);
+
+  // Import d'un panier partagé via ?panier=<code> : on recharge les produits
+  // depuis l'API (prix/stock à jour) puis on fusionne avec le panier local.
+  useEffect(() => {
+    const code = searchParams.get('panier');
+    if (!code) return undefined;
+    const entries = decodeSharedCart(code);
+    setSearchParams({}, { replace: true });
+    if (entries.length === 0) {
+      setImportNotice('Le lien de partage est invalide ou expiré.');
+      return undefined;
+    }
+    let stopped = false;
+    const ids = [...new Set(entries.map((entry) => entry.product_id))];
+    api.entities.Product
+      .filter({ id: { $in: ids } }, { limit: 60 })
+      .then((page) => {
+        if (stopped) return;
+        const products = Array.isArray(page) ? page : page?.items || [];
+        const byId = new Map(products.map((product) => [product.id, product]));
+        const resolved = entries
+          .map((entry) => ({ ...entry, product: byId.get(entry.product_id) }))
+          .filter((entry) => entry.product);
+        if (resolved.length === 0) {
+          setImportNotice('Les produits de ce panier ne sont plus disponibles.');
+          return;
+        }
+        importItems(resolved);
+        setImportNotice(
+          resolved.length < entries.length
+            ? `${resolved.length} article${resolved.length > 1 ? 's' : ''} importé${resolved.length > 1 ? 's' : ''} (certains produits ne sont plus disponibles).`
+            : `${resolved.length} article${resolved.length > 1 ? 's' : ''} importé${resolved.length > 1 ? 's' : ''} dans votre panier.`,
+        );
+      })
+      .catch(() => {
+        if (!stopped) setImportNotice("Le panier partagé n'a pas pu être chargé.");
+      });
+    return () => {
+      stopped = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function shareCart() {
+    const code = encodeSharedCart(items);
+    const url = `${window.location.origin}/panier?panier=${code}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setShareFeedback('Lien copié !');
+    } catch (error) {
+      window.prompt('Copiez ce lien pour partager votre panier :', url);
+      setShareFeedback('Lien prêt à copier');
+    }
+    setTimeout(() => setShareFeedback(''), 3000);
+  }
 
   const discountedTotal = promo ? promo.total : subtotal;
 
@@ -253,6 +312,11 @@ export default function Panier() {
 
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-5">
         <div className="min-w-0 space-y-4 lg:col-span-3">
+          {importNotice && (
+            <p className="rounded-xl border border-primary/25 bg-primary/5 px-4 py-2.5 text-sm text-primary">
+              {importNotice}
+            </p>
+          )}
           {groups.map(([vendeur, lines]) => (
             <div key={vendeur} className="overflow-hidden rounded-2xl border border-border bg-card">
               <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-2.5">
@@ -269,12 +333,22 @@ export default function Panier() {
             </div>
           ))}
 
-          <Link
-            to="/espace-client"
-            className="inline-flex items-center gap-1.5 text-sm font-semibold text-accent hover:underline"
-          >
-            Continuer mes achats
-          </Link>
+          <div className="flex flex-wrap items-center gap-4">
+            <Link
+              to="/espace-client"
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-accent hover:underline"
+            >
+              Continuer mes achats
+            </Link>
+            <button
+              type="button"
+              onClick={shareCart}
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-accent hover:underline"
+            >
+              <Share2 className="h-3.5 w-3.5" />
+              {shareFeedback || 'Partager le panier'}
+            </button>
+          </div>
         </div>
 
         <form onSubmit={handleSubmit} className="lg:col-span-2">
