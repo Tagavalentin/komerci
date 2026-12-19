@@ -1,6 +1,6 @@
 // @ts-nocheck
 import React, { useEffect, useState } from 'react';
-import { Loader2, MapPin, Phone, Mail, Package, Truck } from 'lucide-react';
+import { Loader2, MapPin, Phone, Mail, Package, FileDown, Truck } from 'lucide-react';
 import { api } from '@/api/client';
 import {
   Sheet,
@@ -15,6 +15,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { STATUS_ACTIONS, nextStatuses, paymentMethodLabel } from '@/lib/orders';
 import StatusBadge from '@/components/orders/StatusBadge';
+import { downloadOrderInvoice } from '@/lib/invoice';
 
 export default function OrderDetailSheet({ order, open, onOpenChange, onUpdated }) {
   const [items, setItems] = useState([]);
@@ -160,6 +161,17 @@ export default function OrderDetailSheet({ order, open, onOpenChange, onUpdated 
               </div>
             )}
           </div>
+
+          {items.length > 0 && (
+            <Button
+              variant="outline"
+              className="w-full rounded-full"
+              onClick={() => downloadOrderInvoice(order, items)}
+            >
+              <FileDown className="mr-2 h-4 w-4" />
+              Télécharger la facture (PDF)
+            </Button>
+          )}
 
           {order.notes && (
             <div className="rounded-2xl bg-secondary/60 p-4 text-xs leading-relaxed text-secondary-foreground">
