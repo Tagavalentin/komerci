@@ -18,7 +18,7 @@ import {
 } from './entities.js';
 import { rateLimit } from './rateLimit.js';
 import {
-  checkoutCart, initiatePayment, simulatePayment, updateOrderStatus, fedapayWebhook,
+  checkoutCart, initiatePayment, simulatePayment, payMobileMoney, updateOrderStatus, fedapayWebhook,
   validatePromo,
 } from './functions.js';
 
@@ -488,6 +488,7 @@ app.use('/api/entities', entityRouter);
 app.post('/api/functions/checkoutCart', requireAuth, checkoutLimiter, checkoutCart);
 app.post('/api/functions/initiatePayment', requireAuth, paymentLimiter, initiatePayment);
 app.post('/api/functions/simulatePayment', requireAuth, paymentLimiter, simulatePayment);
+app.post('/api/functions/payMobileMoney', requireAuth, paymentLimiter, payMobileMoney);
 app.post('/api/functions/updateOrderStatus', requireAuth, updateOrderStatus);
 app.post('/api/functions/validatePromo', requireAuth, validatePromo);
 app.post('/api/functions/fedapayWebhook', fedapayWebhook);
