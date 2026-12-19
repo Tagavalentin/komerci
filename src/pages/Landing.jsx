@@ -178,6 +178,7 @@ export default function Landing() {
         <div className="mx-auto flex max-w-6xl flex-col gap-3 px-5 py-8 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
           <p>Komerci — le marché local, en ligne.</p>
           <div className="flex gap-5">
+            <Link to="/decouvrir" className="hover:text-foreground">Découvrir Komerci</Link>
             <Link to="/login" className="hover:text-foreground">Espace vendeur</Link>
             <Link to="/register" className="hover:text-foreground">Créer une boutique</Link>
           </div>
