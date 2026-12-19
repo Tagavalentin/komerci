@@ -736,7 +736,17 @@ export async function updateOrderStatus(req, res) {
       return jsonError(res, 422, `Transition non autorisée depuis le statut « ${order.statut} »`);
     }
 
-    const updated = await updateRecord('Order', orderId, { statut });
+    // Infos de suivi renseignées par le vendeur au moment de l'expédition.
+    const patch = { statut };
+    if (statut === 'expediee') {
+      const transporteur = String(body.transporteur || '').trim().slice(0, 60);
+      const numeroSuivi = String(body.numero_suivi || '').trim().slice(0, 60);
+      if (transporteur) patch.transporteur = transporteur;
+      if (numeroSuivi) patch.numero_suivi = numeroSuivi;
+      patch.expedie_le = new Date().toISOString();
+    }
+
+    const updated = await updateRecord('Order', orderId, patch);
 
     if (statut === 'annulee') {
       const items = await findRecords('OrderItem', { order_id: orderId });
