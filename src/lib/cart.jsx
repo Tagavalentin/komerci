@@ -82,12 +82,48 @@ export function CartProvider({ children }) {
 
   const clearCart = useCallback(() => setItems([]), []);
 
+  // Import d'un panier partagé : fusionne avec le panier existant.
+  // entries: [{ product, variante, quantite }] — prix/stock relus depuis l'API.
+  const importItems = useCallback((entries) => {
+    setItems((prev) => {
+      const next = [...prev];
+      for (const entry of entries) {
+        const product = entry?.product;
+        if (!product?.id) continue;
+        const eff = variantEffective(product, entry.variante || null);
+        const cle = cartKey(product.id, eff.variante || null);
+        const quantite = Math.max(
+          1,
+          Math.min(Number(entry.quantite) || 1, maxQuantityOf(eff.stock)),
+        );
+        const index = next.findIndex((item) => (item.cle || item.product_id) === cle);
+        if (index >= 0) {
+          const merged = Math.min(next[index].quantite + quantite, maxQuantityOf(eff.stock));
+          next[index] = { ...next[index], quantite: merged, prix: eff.prix, stock: Number(eff.stock) || 0 };
+        } else {
+          next.push({
+            cle,
+            product_id: product.id,
+            variante: eff.variante || '',
+            nom: product.nom,
+            prix: eff.prix,
+            image: product.image || '',
+            vendeur_nom: product.vendeur_nom || '',
+            stock: Number(eff.stock) || 0,
+            quantite,
+          });
+        }
+      }
+      return next;
+    });
+  }, []);
+
   const value = useMemo(() => {
     const count = items.reduce((sum, item) => sum + item.quantite, 0);
     const subtotal = items.reduce((sum, item) => sum + item.prix * item.quantite, 0);
     const vendors = new Set(items.map((item) => item.vendeur_nom || 'Boutique locale')).size;
-    return { items, addItem, setQuantite, removeItem, clearCart, count, subtotal, vendors };
-  }, [items, addItem, setQuantite, removeItem, clearCart]);
+    return { items, addItem, setQuantite, removeItem, clearCart, importItems, count, subtotal, vendors };
+  }, [items, addItem, setQuantite, removeItem, clearCart, importItems]);
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }
