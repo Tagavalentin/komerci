@@ -357,6 +357,13 @@ export default function Panier() {
 
             {error && <p className="mt-3 text-sm text-destructive">{error}</p>}
 
+            {!user && (
+              <p className="mt-3 rounded-xl border border-border bg-secondary/50 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
+                Vous pouvez préparer votre commande sans compte — la connexion sera demandée à la
+                validation.
+              </p>
+            )}
+
             <Button type="submit" className="mt-4 w-full rounded-full" disabled={sending}>
               {sending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               Valider ma commande
