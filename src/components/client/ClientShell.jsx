@@ -69,7 +69,28 @@ export default function ClientShell() {
           </div>
 
           <div className="flex items-center gap-1.5">
-            <MiniMenu items={MENU_ITEMS} label="Mon espace" />
+            {user ? (
+              <>
+                <MiniMenu items={MENU_ITEMS} label="Mon espace" />
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Se déconnecter"
+                  onClick={() => api.auth.logout(window.location.origin)}
+                >
+                  <LogOut className="h-4 w-4" />
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button asChild variant="ghost" className="hidden rounded-full text-sm sm:inline-flex">
+                  <Link to="/login">Se connecter</Link>
+                </Button>
+                <Button asChild className="rounded-full text-sm">
+                  <Link to="/register">Créer un compte</Link>
+                </Button>
+              </>
+            )}
             <Button asChild variant="ghost" size="icon" className="sm:hidden" aria-label="Mes commandes">
               <Link to="/mes-commandes">
                 <Package className="h-4 w-4" />
@@ -85,14 +106,6 @@ export default function ClientShell() {
                   </span>
                 )}
               </Link>
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Se déconnecter"
-              onClick={() => api.auth.logout(window.location.origin)}
-            >
-              <LogOut className="h-4 w-4" />
             </Button>
           </div>
         </div>
@@ -110,7 +123,7 @@ export default function ClientShell() {
             <Link to="/mentions-legales" className="hover:text-foreground">Mentions légales</Link>
             <Link to="/support" className="hover:text-foreground">Support</Link>
             <Link to="/vendre" className="hover:text-foreground">Vendre mes produits</Link>
-            <span className="truncate">Connecté en tant que {user?.email || 'client'}</span>
+            <span className="truncate">{user ? `Connecté en tant que ${user.email}` : 'Invité'}</span>
           </div>
         </div>
       </footer>

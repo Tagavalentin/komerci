@@ -79,6 +79,16 @@ const AuthenticatedApp = () => {
       <Route path="/oauth/consent" element={<OAuthConsent />} />
       <Route path="/mfa" element={<Mfa />} />
 
+      {/* Navigation publique : catalogue, panier et comparaison sont
+          accessibles sans compte ; la connexion est demandée au checkout. */}
+      <Route element={<ClientShell />}>
+        <Route path="/espace-client" element={<Marche />} />
+        <Route path="/panier" element={<Panier />} />
+        <Route path="/comparateur" element={<Comparateur />} />
+        <Route path="/produits/:productId/avis" element={<ProductReviewsPage />} />
+        <Route path="/boutique/:vendorId" element={<Boutique />} />
+      </Route>
+
       <Route
         element={
           <ProtectedRoute unauthenticatedElement={<Navigate to="/login" replace />} />
@@ -87,15 +97,10 @@ const AuthenticatedApp = () => {
         <Route path="/bienvenue" element={<Onboarding />} />
 
         <Route element={<ClientShell />}>
-          <Route path="/espace-client" element={<Marche />} />
-          <Route path="/panier" element={<Panier />} />
           <Route path="/paiement/retour" element={<PaiementRetour />} />
-          <Route path="/produits/:productId/avis" element={<ProductReviewsPage />} />
-          <Route path="/boutique/:vendorId" element={<Boutique />} />
           <Route path="/mes-commandes" element={<MesCommandes />} />
           <Route path="/historique-commandes" element={<HistoriqueCommandes />} />
           <Route path="/client-dashboard" element={<ClientDashboard />} />
-          <Route path="/comparateur" element={<Comparateur />} />
           <Route path="/support" element={<Support />} />
           <Route path="/faq" element={<Faq />} />
           <Route path="/mentions-legales" element={<MentionsLegales />} />
