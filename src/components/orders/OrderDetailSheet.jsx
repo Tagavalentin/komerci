@@ -1,6 +1,6 @@
 // @ts-nocheck
 import React, { useEffect, useState } from 'react';
-import { Loader2, MapPin, Phone, Mail, Package } from 'lucide-react';
+import { Loader2, MapPin, Phone, Mail, Package, Truck } from 'lucide-react';
 import { api } from '@/api/client';
 import {
   Sheet,
@@ -11,6 +11,8 @@ import {
 } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
 import { formatDate, formatPrice } from '@/lib/format';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { STATUS_ACTIONS, nextStatuses, paymentMethodLabel } from '@/lib/orders';
 import StatusBadge from '@/components/orders/StatusBadge';
 
@@ -19,6 +21,8 @@ export default function OrderDetailSheet({ order, open, onOpenChange, onUpdated 
   const [loading, setLoading] = useState(false);
   const [updating, setUpdating] = useState(null);
   const [error, setError] = useState('');
+  const [shippingFor, setShippingFor] = useState(null); // 'expediee' quand le formulaire de suivi est ouvert
+  const [shipping, setShipping] = useState({ transporteur: '', numero_suivi: '' });
 
   useEffect(() => {
     if (!open || !order?.id) return;
@@ -39,14 +43,17 @@ export default function OrderDetailSheet({ order, open, onOpenChange, onUpdated 
     };
   }, [open, order?.id]);
 
-  async function changeStatus(statut) {
+  async function changeStatus(statut, extra = {}) {
     setUpdating(statut);
     setError('');
     try {
       const response = await api.functions.invoke('updateOrderStatus', {
         order_id: order.id,
         statut,
+        ...extra,
       });
+      setShippingFor(null);
+      setShipping({ transporteur: '', numero_suivi: '' });
       onUpdated?.(response.order);
     } catch (e) {
       setError(e?.data?.error || e?.message || 'Le changement de statut a échoué.');
@@ -99,6 +106,12 @@ export default function OrderDetailSheet({ order, open, onOpenChange, onUpdated 
                 <p>
                   Paiement : {paymentMethodLabel(order)}
                   {order.paiement_ref ? ` · réf. ${order.paiement_ref}` : ''}
+                </p>
+              )}
+              {(order.transporteur || order.numero_suivi) && (
+                <p className="flex items-center gap-2">
+                  <Truck className="h-3.5 w-3.5 shrink-0" />
+                  Suivi : {[order.transporteur, order.numero_suivi].filter(Boolean).join(' · ')}
                 </p>
               )}
             </div>
@@ -163,19 +176,69 @@ export default function OrderDetailSheet({ order, open, onOpenChange, onUpdated 
               {transitions.map((statut) => {
                 const action = STATUS_ACTIONS[statut];
                 if (!action) return null;
+                const needsShipping = statut === 'expediee';
+                const opensShippingForm = needsShipping && shippingFor !== 'expediee';
                 return (
                   <Button
                     key={statut}
                     className="w-full rounded-full"
                     variant={action.variant === 'outline' ? 'outline' : 'default'}
                     disabled={!!updating}
-                    onClick={() => changeStatus(statut)}
+                    onClick={() =>
+                      opensShippingForm
+                        ? setShippingFor('expediee')
+                        : changeStatus(statut, needsShipping ? shipping : {})
+                    }
                   >
                     {updating === statut && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                     {action.label}
                   </Button>
                 );
               })}
+              {shippingFor === 'expediee' && (
+                <div className="space-y-3 rounded-xl border border-border bg-secondary/40 p-3">
+                  <p className="flex items-center gap-2 text-xs font-semibold">
+                    <Truck className="h-3.5 w-3.5 text-accent" />
+                    Informations de suivi (optionnel)
+                  </p>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="transporteur">Transporteur</Label>
+                    <Input
+                      id="transporteur"
+                      value={shipping.transporteur}
+                      onChange={(e) => setShipping((p) => ({ ...p, transporteur: e.target.value }))}
+                      placeholder="Ex. Togo Services, livraison boutique…"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="numero-suivi">Numéro de suivi</Label>
+                    <Input
+                      id="numero-suivi"
+                      value={shipping.numero_suivi}
+                      onChange={(e) => setShipping((p) => ({ ...p, numero_suivi: e.target.value }))}
+                      placeholder="N° de suivi ou référence colis"
+                    />
+                  </div>
+                  <div className="flex gap-2">
+                    <Button
+                      className="flex-1 rounded-full"
+                      disabled={!!updating}
+                      onClick={() => changeStatus('expediee', shipping)}
+                    >
+                      {updating === 'expediee' && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                      Confirmer l'expédition
+                    </Button>
+                    <Button
+                      variant="outline"
+                      className="rounded-full"
+                      disabled={!!updating}
+                      onClick={() => setShippingFor(null)}
+                    >
+                      Annuler
+                    </Button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 

@@ -43,6 +43,7 @@ function buildHtml(order, statut) {
         <tr><td style="padding:6px 0;">Boutique</td><td style="padding:6px 0;text-align:right;font-weight:600;">${escapeHtml(order.vendeur_nom || '—')}</td></tr>
         <tr><td style="padding:6px 0;">Montant</td><td style="padding:6px 0;text-align:right;font-weight:600;">${total.toLocaleString('fr-FR')} FCFA</td></tr>
         <tr><td style="padding:6px 0;">Livraison</td><td style="padding:6px 0;text-align:right;">${escapeHtml(order.adresse_livraison || '—')}</td></tr>
+        ${order.numero_suivi ? `<tr><td style="padding:6px 0;">Suivi</td><td style="padding:6px 0;text-align:right;">${escapeHtml([order.transporteur, order.numero_suivi].filter(Boolean).join(' · '))}</td></tr>` : ''}
       </table>
     </div>
     <p style="margin:18px 0 0;font-size:12px;line-height:1.6;color:#8a968f;">Vous recevez cet email car une commande a été passée avec cette adresse sur Komerci.</p>
