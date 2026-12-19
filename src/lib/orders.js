@@ -47,6 +47,19 @@ export function statusBadge(statut) {
   return ORDER_STATUSES[statut]?.badge || 'bg-muted text-muted-foreground border-border';
 }
 
+const PAYMENT_METHODS = {
+  carte_bancaire: 'Carte bancaire',
+  mobile_money: 'Mobile Money',
+  en_ligne: 'Paiement en ligne',
+  a_la_livraison: 'Paiement à la livraison',
+};
+
+export function paymentMethodLabel(order) {
+  if (!order?.paiement_moyen) return '';
+  const base = PAYMENT_METHODS[order.paiement_moyen] || order.paiement_moyen;
+  return order.paiement_operateur ? `${base} (${order.paiement_operateur})` : base;
+}
+
 export function nextStatuses(statut) {
   return STATUS_FLOW[statut] || [];
 }

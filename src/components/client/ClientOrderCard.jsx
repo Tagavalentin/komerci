@@ -5,6 +5,7 @@ import { api } from '@/api/client';
 import { formatDate, formatPrice } from '@/lib/format';
 import StatusBadge from '@/components/orders/StatusBadge';
 import OrderProgress from '@/components/client/OrderProgress';
+import { paymentMethodLabel } from '@/lib/orders';
 import { cn } from '@/lib/utils';
 
 export default function ClientOrderCard({ order }) {
@@ -92,6 +93,12 @@ export default function ClientOrderCard({ order }) {
           {order.adresse_livraison && (
             <p className="mt-3 border-t border-border pt-2 text-xs text-muted-foreground">
               Livraison : {order.adresse_livraison}
+            </p>
+          )}
+          {paymentMethodLabel(order) && (
+            <p className="mt-1 text-xs text-muted-foreground">
+              Paiement : {paymentMethodLabel(order)}
+              {order.paiement_ref ? ` · réf. ${order.paiement_ref}` : ''}
             </p>
           )}
           {order.notes && (
