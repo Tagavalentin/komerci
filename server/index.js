@@ -19,7 +19,7 @@ import {
 import { rateLimit } from './rateLimit.js';
 import {
   checkoutCart, initiatePayment, simulatePayment, payMobileMoney, updateOrderStatus, fedapayWebhook,
-  validatePromo,
+  validatePromo, momoOperatorsPublic,
 } from './functions.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -290,7 +290,8 @@ app.post('/api/auth/reset-password', authLimiter, async (req, res) => {
       return err(res, 400, 'Lien de réinitialisation invalide ou expiré');
     }
     const passwordHash = await bcrypt.hash(newPassword, 10);
-    await query('UPDATE users SET password_hash = ? WHERE email = ?', [passwordHash, row.email]);
+    // token_version +1 révoque tous les JWT émis avant le changement.
+    await query('UPDATE users SET password_hash = ?, token_version = token_version + 1 WHERE email = ?', [passwordHash, row.email]);
     await query('DELETE FROM password_resets WHERE token_hash = ?', [tokenHash]);
     res.json({ success: true });
   } catch (e) {
@@ -598,7 +599,15 @@ app.post('/api/upload', requireAuth, uploadLimiter, upload.single('file'), (req,
 });
 
 app.get('/api/app/public-settings', (_req, res) => {
-  res.json({ id: 'komerci', public_settings: { app_name: 'Komerci' } });
+  res.json({
+    id: 'komerci',
+    public_settings: {
+      app_name: 'Komerci',
+      // 'fedapay' = débit réel (sandbox ou live), 'sandbox' = simulation locale.
+      mobile_money: process.env.FEDAPAY_SECRET_KEY ? 'fedapay' : 'sandbox',
+      mobile_money_operators: momoOperatorsPublic(),
+    },
+  });
 });
 
 app.get('/api/health', (_req, res) => res.json({ ok: true }));

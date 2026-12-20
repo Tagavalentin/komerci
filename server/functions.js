@@ -555,9 +555,24 @@ export async function simulatePayment(req, res) {
 // n'est branché, ce flux est réservé au mode test.
 // ---------------------------------------------------------------------------
 const MOMO_OPERATORS = {
+  // Simulation locale (aucune clé FedaPay configurée) : opérateurs de test.
   mtn: { label: 'MTN MoMo', prefixes: ['90', '92', '93', '70'] },
   orange: { label: 'Orange Money', prefixes: ['97', '98', '79'] },
+  // FedaPay (Togo) : Moov et TogoCom uniquement — MTN MoMo et Orange Money
+  // ne sont pas supportés par FedaPay au Togo. Les préfixes ne sont pas
+  // filtrés ici : FedaPay valide le numéro auprès de l'opérateur.
+  moov: { label: 'Moov Money', prefixes: [], fedapayMode: 'moov_tg' },
+  togocel: { label: 'TogoCom', prefixes: [], fedapayMode: 'togocel' },
 };
+
+// Opérateurs proposés au frontend selon la configuration : avec une clé
+// FedaPay, seuls les opérateurs réellement débitables sont exposés.
+export function momoOperatorsPublic() {
+  const live = !!process.env.FEDAPAY_SECRET_KEY;
+  return Object.entries(MOMO_OPERATORS)
+    .filter(([, op]) => !live || op.fedapayMode)
+    .map(([value, op]) => ({ value, label: op.label }));
+}
 
 function normalizeMomoPhone(raw) {
   let digits = String(raw || '').replace(/\D/g, '');
@@ -567,9 +582,15 @@ function normalizeMomoPhone(raw) {
 }
 
 // POST /api/functions/payMobileMoney
+// Avec FEDAPAY_SECRET_KEY configuré : vrai débit FedaPay sans redirection
+// (Moov moov_tg / TogoCom togocel au Togo), le webhook transaction.approved
+// marque ensuite les commandes payées. Sans clé : simulation locale,
+// désactivée en production.
 export async function payMobileMoney(req, res) {
   try {
-    if (paymentSimulationDisabled()) {
+    const config = fedapayConfig();
+    const chargeReelle = !!config?.secret;
+    if (!chargeReelle && paymentSimulationDisabled()) {
       return jsonError(res, 503, 'Le paiement Mobile Money sera bientôt disponible.');
     }
     const user = await getUserOr401(req, res);
@@ -583,11 +604,16 @@ export async function payMobileMoney(req, res) {
 
     const operateur = String(body.operateur || '').trim().toLowerCase();
     const operator = MOMO_OPERATORS[operateur];
-    if (!operator) return jsonError(res, 400, 'Opérateur Mobile Money invalide (mtn ou orange).');
+    if (!operator) return jsonError(res, 400, 'Opérateur Mobile Money invalide.');
+    if (chargeReelle && !operator.fedapayMode) {
+      return jsonError(res, 400, `${operator.label} n’est pas disponible via FedaPay au Togo : choisissez Moov Money ou TogoCom.`);
+    }
 
     const telephone = normalizeMomoPhone(body.telephone);
-    if (telephone.length !== 8 || !operator.prefixes.some((p) => telephone.startsWith(p))) {
-      return jsonError(res, 400, `Numéro ${operator.label} invalide : 8 chiffres attendus avec un préfixe ${operator.label} (ex. 90 00 00 00).`);
+    const prefixOk = operator.prefixes.length === 0
+      || operator.prefixes.some((p) => telephone.startsWith(p));
+    if (telephone.length !== 8 || !prefixOk) {
+      return jsonError(res, 400, `Numéro ${operator.label} invalide : 8 chiffres attendus.`);
     }
 
     const orders = await pendingOrdersForUser(user, references);
@@ -596,6 +622,70 @@ export async function payMobileMoney(req, res) {
       return jsonError(res, 409, 'Cette commande a déjà été traitée');
     }
 
+    // --- Débit réel via FedaPay (sandbox ou live selon FEDAPAY_ENV) ---------
+    if (chargeReelle) {
+      if (!config.appUrl) {
+        return jsonError(res, 503, 'L’URL publique de l’application n’est pas configurée (PUBLIC_APP_URL).');
+      }
+      const total = orders.reduce((sum, order) => sum + (Number(order.total) || 0), 0);
+      const amount = Math.round(total);
+      if (!Number.isFinite(amount) || amount <= 0) return jsonError(res, 400, 'Montant de commande invalide');
+
+      const fullName = String(user.full_name || orders[0].client_nom || user.email || 'Client').trim();
+      const [firstname, ...rest] = fullName.split(/\s+/);
+      const transaction = await fedapayFetch(config, '/transactions', {
+        description: `Commande Komerci ${references.join(', ')}`.slice(0, 250),
+        amount,
+        currency: { iso: 'XOF' },
+        callback_url: `${config.appUrl}/paiement/retour`,
+        custom_metadata: {
+          references,
+          client_id: user.id,
+          paiement_moyen: 'mobile_money',
+          operateur: operator.label,
+        },
+        customer: {
+          firstname: firstname || 'Client',
+          lastname: rest.join(' ') || '-',
+          email: user.email || orders[0].client_email || undefined,
+          phone_number: { number: telephone, country: 'tg' },
+        },
+      });
+      const tokenResult = await fedapayFetch(config, `/transactions/${transaction.id}/token`);
+      const paymentToken = tokenResult?.token;
+      if (!paymentToken) return jsonError(res, 502, 'Jeton de paiement FedaPay indisponible');
+
+      const charge = await fedapayFetch(config, `/transactions/${operator.fedapayMode}`, {
+        token: paymentToken,
+        phone_number: { number: telephone, country: 'tg' },
+      });
+
+      // Approuvé immédiatement (rare) : on solde comme le webhook le ferait.
+      if (charge?.status === 'approved') {
+        const updated = [];
+        for (const order of orders) {
+          updated.push(await updateRecord('Order', order.id, {
+            statut: 'payee',
+            paiement_moyen: 'mobile_money',
+            paiement_operateur: operator.label,
+            paiement_ref: String(transaction.id),
+          }));
+        }
+        await Promise.allSettled(updated.map((order) => sendOrderStatusEmail(order, 'payee')));
+        return res.json({
+          statut: 'payee', sandbox: false, transaction: String(transaction.id),
+          operateur: operator.label, telephone, references, total: amount,
+        });
+      }
+
+      // Sinon : la demande USSD part, le webhook transaction.approved soldera.
+      return res.json({
+        statut: 'en_cours', sandbox: false, transaction: String(transaction.id),
+        operateur: operator.label, telephone, references, total: amount,
+      });
+    }
+
+    // --- Simulation locale ---------------------------------------------------
     const transaction = `MOMO-${Date.now().toString().slice(-8)}`;
     const updated = [];
     for (const order of orders) {
@@ -691,11 +781,13 @@ export async function fedapayWebhook(req, res) {
 
     const updated = [];
     for (const order of orders) {
-      updated.push(await updateRecord('Order', order.id, {
+      const patch = {
         statut: 'payee',
-        paiement_moyen: 'en_ligne',
+        paiement_moyen: meta.paiement_moyen || 'en_ligne',
         paiement_ref: String(transaction.id),
-      }));
+      };
+      if (meta.operateur) patch.paiement_operateur = meta.operateur;
+      updated.push(await updateRecord('Order', order.id, patch));
     }
     await Promise.allSettled(updated.map((order) => sendOrderStatusEmail(order, 'payee')));
 

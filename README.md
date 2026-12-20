@@ -10,7 +10,7 @@ la surface `api` (`api.entities.*`, `api.auth.*`, `api.functions.invoke`,
 - **Catalogue public** : navigation sans compte (recherche avancée, filtres prix/boutique, tri, comparateur, favoris en local)
 - **Boutiques vendeurs** : produits, avis, fiche boutique
 - **Panier** : fonctionne sans compte, import par lien de partage, codes promo
-- **Paiements** : FedaPay (carte), Mobile Money MTN/Orange (sandbox), paiement à la livraison
+- **Paiements** : FedaPay (carte + Mobile Money Moov/TogoCom sans redirection), simulation Mobile Money en sandbox, paiement à la livraison
 - **Commandes** : suivi des statuts, transporteur + n° de suivi, factures PDF
 - **Espace admin** : catégories, codes promo, utilisateurs, modération
 

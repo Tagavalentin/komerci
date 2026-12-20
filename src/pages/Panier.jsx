@@ -219,8 +219,15 @@ export default function Panier() {
           <div className="mt-5 rounded-2xl border border-primary/20 bg-primary/5 px-4 py-3 text-left">
             <p className="flex items-center gap-2 text-sm font-semibold text-primary">
               <CheckCircle2 className="h-4 w-4" />
-              Paiement accepté (sandbox)
+              {payment.statut === 'en_cours'
+                ? 'Demande de paiement envoyée'
+                : payment.sandbox ? 'Paiement accepté (sandbox)' : 'Paiement accepté'}
             </p>
+            {payment.statut === 'en_cours' && (
+              <p className="mt-1 text-xs text-muted-foreground">
+                Confirme le paiement sur ton téléphone — ta commande sera validée automatiquement.
+              </p>
+            )}
             <p className="mt-1 text-xs text-muted-foreground">
               Transaction {payment.transaction}
               {payment.last4 ? ` · carte ••••${payment.last4}` : ''}

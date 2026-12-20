@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS users (
   store_description TEXT NULL,
   is_active TINYINT(1) NOT NULL DEFAULT 1,
   email_verified TINYINT(1) NOT NULL DEFAULT 0,
+  token_version INT NOT NULL DEFAULT 0,
   created_date DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_date DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
   INDEX idx_users_google (google_id)
@@ -71,6 +72,10 @@ export async function initDb() {
     await bootstrap.query(`CREATE DATABASE IF NOT EXISTS \`${dbName}\` CHARACTER SET utf8mb4`);
     await bootstrap.query(`USE \`${dbName}\``);
     await bootstrap.query(TABLES);
+    // Migration douce pour les bases créées avant token_version :
+    // doublon de colonne ignoré (ER_DUP_FIELDNAME).
+    await bootstrap.query('ALTER TABLE users ADD COLUMN token_version INT NOT NULL DEFAULT 0')
+      .catch((e) => { if (e?.code !== 'ER_DUP_FIELDNAME') throw e; });
   } finally {
     await bootstrap.end();
   }
