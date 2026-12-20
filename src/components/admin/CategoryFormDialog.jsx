@@ -1,7 +1,7 @@
 // @ts-nocheck
 import React, { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
-import { app } from '@/api/appClient';
+import { api } from '@/api/client';
 import {
   Dialog,
   DialogContent,
@@ -39,9 +39,9 @@ export default function CategoryFormDialog({ open, onOpenChange, category, onSav
     try {
       const payload = { nom: nom.trim(), description: description.trim() };
       if (category) {
-        await app.entities.Category.update(category.id, payload);
+        await api.entities.Category.update(category.id, payload);
       } else {
-        await app.entities.Category.create(payload);
+        await api.entities.Category.create(payload);
       }
       onSaved?.();
       onOpenChange(false);

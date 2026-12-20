@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Store } from 'lucide-react';
-import { app } from '@/api/appClient';
+import { api } from '@/api/client';
 import ProductCard from '@/components/client/ProductCard';
 import ShopHero from '@/components/shop/ShopHero';
 import { Button } from '@/components/ui/button';
@@ -16,7 +16,7 @@ export default function Boutique() {
   useEffect(() => {
     let active = true;
     setLoading(true);
-    app.entities.Product.filter(
+    api.entities.Product.filter(
       { created_by_id: vendorId },
       { sort: '-created_date', limit: 60 },
     )

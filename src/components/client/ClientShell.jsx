@@ -10,8 +10,9 @@ import {
   History,
   LifeBuoy,
   HelpCircle,
+  GitCompareArrows,
 } from 'lucide-react';
-import { app } from '@/api/appClient';
+import { api } from '@/api/client';
 import { useAuth } from '@/lib/AuthContext';
 import { useCart } from '@/lib/cart';
 import { Button } from '@/components/ui/button';
@@ -21,6 +22,7 @@ import { cn } from '@/lib/utils';
 
 const MENU_ITEMS = [
   { to: '/espace-client', label: 'Le marché', icon: Store },
+  { to: '/comparateur', label: 'Comparer', icon: GitCompareArrows },
   { to: '/client-dashboard', label: 'Tableau de bord', icon: LayoutDashboard },
   { to: '/mes-commandes', label: 'Mes commandes', icon: ReceiptText },
   { to: '/historique-commandes', label: 'Historique', icon: History },
@@ -30,6 +32,7 @@ const MENU_ITEMS = [
 
 const LINKS = [
   { to: '/espace-client', label: 'Le marché' },
+  { to: '/comparateur', label: 'Comparer' },
   { to: '/client-dashboard', label: 'Tableau de bord' },
   { to: '/mes-commandes', label: 'Mes commandes' },
   { to: '/historique-commandes', label: 'Historique' },
@@ -87,7 +90,7 @@ export default function ClientShell() {
               variant="ghost"
               size="icon"
               aria-label="Se déconnecter"
-              onClick={() => app.auth.logout(window.location.origin)}
+              onClick={() => api.auth.logout(window.location.origin)}
             >
               <LogOut className="h-4 w-4" />
             </Button>

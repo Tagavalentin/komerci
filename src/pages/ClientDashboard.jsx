@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Heart, Sparkles } from 'lucide-react';
-import { app } from '@/api/appClient';
+import { api } from '@/api/client';
 import { useAuth } from '@/lib/AuthContext';
 import { useFavorites } from '@/lib/favorites';
 import { Button } from '@/components/ui/button';
@@ -19,19 +19,20 @@ export default function ClientDashboard() {
   const [orders, setOrders] = useState([]);
   const [items, setItems] = useState([]);
   const [products, setProducts] = useState([]);
+  const [favProducts, setFavProducts] = useState([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let stopped = false;
     (async () => {
       const [ordersPage, productsPage, me] = await Promise.all([
-        app.entities.Order.list({ sort: '-created_date', limit: 100 }),
-        app.entities.Product.filter({}, { sort: '-created_date', limit: 100 }),
-        app.auth.me().catch(() => null),
+        api.entities.Order.list({ sort: '-created_date', limit: 100 }),
+        api.entities.Product.filter({}, { sort: '-created_date', limit: 100 }),
+        api.auth.me().catch(() => null),
       ]);
       let commandeItems = [];
       if (me?.id) {
-        const itemsPage = await app.entities.OrderItem.filter({ client_id: me.id }, { limit: 200 });
+        const itemsPage = await api.entities.OrderItem.filter({ client_id: me.id }, { limit: 200 });
         commandeItems = itemsPage.items || [];
       }
       if (stopped) return;
@@ -44,6 +45,24 @@ export default function ClientDashboard() {
       stopped = true;
     };
   }, []);
+
+  // Les favoris sont chargés par ID : la liste `products` est limitée aux
+  // 100 derniers articles et ne suffit pas à afficher tous les favoris.
+  useEffect(() => {
+    if (!favorites.length) {
+      setFavProducts([]);
+      return undefined;
+    }
+    let cancelled = false;
+    api.entities.Product.filter({ id: { $in: favorites } }, { limit: favorites.length })
+      .then((page) => {
+        if (!cancelled) setFavProducts(page.items || []);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [favorites]);
 
   const valides = orders.filter((order) => order.statut !== 'annulee');
   const depense = valides.reduce((sum, order) => sum + (Number(order.total) || 0), 0);
@@ -63,7 +82,13 @@ export default function ClientDashboard() {
     .filter((product) => categories.length === 0 || categories.includes(product.category_nom))
     .sort((a, b) => (poidsCategories.get(b.category_nom) || 0) - (poidsCategories.get(a.category_nom) || 0));
   const recommandations = (cibles.length ? cibles : disponibles).slice(0, 4);
-  const favoris = products.filter((product) => favorites.includes(product.id));
+  const favorisIds = new Set(favorites);
+  const favoris = [
+    ...favProducts,
+    ...products.filter(
+      (product) => favorisIds.has(product.id) && !favProducts.some((fav) => fav.id === product.id),
+    ),
+  ];
 
   return (
     <div>

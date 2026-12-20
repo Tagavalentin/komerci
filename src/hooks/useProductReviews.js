@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { app } from '@/api/appClient';
+import { api } from '@/api/client';
 
 export default function useProductReviews(productId, onStats) {
   const [reviews, setReviews] = useState([]);
@@ -10,13 +10,13 @@ export default function useProductReviews(productId, onStats) {
   onStatsRef.current = onStats;
 
   useEffect(() => {
-    app.auth.me().then(setMe).catch(() => setMe(null));
+    api.auth.me().then(setMe).catch(() => setMe(null));
   }, []);
 
   const reload = useCallback(async () => {
     if (!productId) return;
     try {
-      const page = await app.entities.ProductReview.filter(
+      const page = await api.entities.ProductReview.filter(
         { product_id: productId },
         { sort: '-created_date', limit: 100 },
       );

@@ -2,9 +2,11 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Package, Plus } from 'lucide-react';
-import { app } from '@/api/appClient';
+import { api } from '@/api/client';
 import { useCart } from '@/lib/cart';
+import { productVariants, variantEffective } from '@/lib/productVariants';
 import { formatPrice } from '@/lib/format';
+import { cn } from '@/lib/utils';
 import { Image } from '@/components/ui/image';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -17,13 +19,14 @@ export default function ProductReviewsPage() {
   const { productId } = useParams();
   const { addItem } = useCart();
   const [product, setProduct] = useState(null);
+  const [variante, setVariante] = useState('');
   const [loading, setLoading] = useState(true);
   const { reviews, loading: reviewsLoading, me, reload } = useProductReviews(productId);
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    app.entities.Product.get(productId)
+    api.entities.Product.get(productId)
       .then((result) => {
         if (!cancelled) setProduct(result || null);
       })
@@ -37,6 +40,17 @@ export default function ProductReviewsPage() {
       cancelled = true;
     };
   }, [productId]);
+
+  // Variante par défaut : première disponible en stock.
+  useEffect(() => {
+    if (!product) return;
+    const variants = productVariants(product);
+    setVariante(
+      variants.find((v) => variantEffective(product, v.nom).stock > 0)?.nom ||
+        variants[0]?.nom ||
+        '',
+    );
+  }, [product?.id]);
 
   const notFound = !loading && !product;
 
@@ -72,7 +86,9 @@ export default function ProductReviewsPage() {
     );
   }
 
-  const stock = Number(product.stock) || 0;
+  const variants = productVariants(product);
+  const eff = variantEffective(product, variante || null);
+  const stock = eff.stock;
   const mine = me ? reviews.find((review) => review.created_by_id === me.id) : null;
 
   return (
@@ -102,14 +118,40 @@ export default function ProductReviewsPage() {
           </p>
           <h1 className="mt-1 font-heading text-2xl leading-tight">{product.nom}</h1>
           <p className="text-xs text-muted-foreground">{product.vendeur_nom || 'Boutique locale'}</p>
-          <p className="mt-2 font-heading text-lg leading-none">{formatPrice(product.prix)}</p>
+          <p className="mt-2 font-heading text-lg leading-none">{formatPrice(eff.prix)}</p>
+          {variants.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {variants.map((v) => {
+                const vEff = variantEffective(product, v.nom);
+                const active = variante === v.nom;
+                return (
+                  <button
+                    key={v.nom}
+                    type="button"
+                    disabled={vEff.stock <= 0}
+                    onClick={() => setVariante(v.nom)}
+                    className={cn(
+                      'rounded-full border px-3 py-1 text-xs font-semibold transition-colors',
+                      active
+                        ? 'border-primary bg-primary text-primary-foreground'
+                        : 'border-border text-muted-foreground hover:text-foreground',
+                      vEff.stock <= 0 && 'opacity-40',
+                    )}
+                  >
+                    {v.nom}
+                    {vEff.stock <= 0 && ' · épuisé'}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         <Button
           type="button"
           className="shrink-0 rounded-full"
           disabled={stock <= 0}
-          onClick={() => addItem(product)}
+          onClick={() => addItem(product, eff.variante || null)}
         >
           <Plus className="h-4 w-4" />
           {stock <= 0 ? 'Rupture de stock' : 'Ajouter au panier'}

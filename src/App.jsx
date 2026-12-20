@@ -24,6 +24,7 @@ import ProductReviewsPage from '@/pages/ProductReviewsPage';
 import MesCommandes from '@/pages/MesCommandes';
 import HistoriqueCommandes from '@/pages/HistoriqueCommandes';
 import ClientDashboard from '@/pages/ClientDashboard';
+import Comparateur from '@/pages/Comparateur';
 import Support from '@/pages/Support';
 import Faq from '@/pages/Faq';
 import MentionsLegales from '@/pages/MentionsLegales';
@@ -33,6 +34,7 @@ import SellerOrders from '@/pages/SellerOrders';
 import SellerSettings from '@/pages/SellerSettings';
 import AdminUsers from '@/pages/AdminUsers';
 import AdminCategories from '@/pages/AdminCategories';
+import AdminPromos from '@/pages/AdminPromos';
 import Boutique from '@/pages/Boutique';
 import Vendre from '@/pages/Vendre';
 import OAuthConsent from '@/pages/OAuthConsent';
@@ -91,6 +93,7 @@ const AuthenticatedApp = () => {
           <Route path="/mes-commandes" element={<MesCommandes />} />
           <Route path="/historique-commandes" element={<HistoriqueCommandes />} />
           <Route path="/client-dashboard" element={<ClientDashboard />} />
+          <Route path="/comparateur" element={<Comparateur />} />
           <Route path="/support" element={<Support />} />
           <Route path="/faq" element={<Faq />} />
           <Route path="/mentions-legales" element={<MentionsLegales />} />
@@ -105,6 +108,7 @@ const AuthenticatedApp = () => {
 
           <Route element={<AdminGuard />}>
             <Route path="/admin/categories" element={<AdminCategories />} />
+            <Route path="/admin/promotions" element={<AdminPromos />} />
             <Route path="/admin/utilisateurs" element={<AdminUsers />} />
           </Route>
         </Route>

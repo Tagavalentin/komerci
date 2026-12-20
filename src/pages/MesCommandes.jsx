@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Package, Radio } from 'lucide-react';
-import { app } from '@/api/appClient';
+import { api } from '@/api/client';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import ClientOrderCard from '@/components/client/ClientOrderCard';
@@ -14,7 +14,7 @@ export default function MesCommandes() {
   useEffect(() => {
     let stopped = false;
 
-    app.entities.Order
+    api.entities.Order
       .list({ sort: '-created_date', limit: 30 })
       .then((page) => {
         if (!stopped) setOrders(page.items || []);
@@ -23,7 +23,7 @@ export default function MesCommandes() {
         if (!stopped) setLoading(false);
       });
 
-    const unsubscribe = app.entities.Order.subscribe((event) => {
+    const unsubscribe = api.entities.Order.subscribe((event) => {
       const record = event.data;
       if (!record?.id) return;
       setOrders((prev) => {

@@ -1,7 +1,7 @@
 // @ts-nocheck
 import React, { useEffect, useState } from 'react';
 import { Loader2, MapPin, Phone, Mail, Package } from 'lucide-react';
-import { app } from '@/api/appClient';
+import { api } from '@/api/client';
 import {
   Sheet,
   SheetContent,
@@ -26,7 +26,7 @@ export default function OrderDetailSheet({ order, open, onOpenChange, onUpdated 
     setLoading(true);
     setError('');
     setItems([]);
-    app.entities.OrderItem
+    api.entities.OrderItem
       .filter({ order_id: order.id }, { limit: 50 })
       .then((page) => {
         if (!cancelled) setItems(Array.isArray(page) ? page : page?.items || []);
@@ -43,13 +43,13 @@ export default function OrderDetailSheet({ order, open, onOpenChange, onUpdated 
     setUpdating(statut);
     setError('');
     try {
-      const response = await app.functions.invoke('updateOrderStatus', {
+      const response = await api.functions.invoke('updateOrderStatus', {
         order_id: order.id,
         statut,
       });
-      onUpdated?.(response.data.order);
+      onUpdated?.(response.order);
     } catch (e) {
-      setError(e?.response?.data?.error || 'Le changement de statut a échoué.');
+      setError(e?.data?.error || e?.message || 'Le changement de statut a échoué.');
     } finally {
       setUpdating(null);
     }
@@ -119,7 +119,10 @@ export default function OrderDetailSheet({ order, open, onOpenChange, onUpdated 
                     className="flex items-center justify-between gap-3 border-b border-border px-4 py-3 text-sm last:border-0"
                   >
                     <div className="min-w-0">
-                      <p className="truncate font-medium">{item.product_nom}</p>
+                      <p className="truncate font-medium">
+                        {item.product_nom}
+                        {item.variante ? <span className="text-muted-foreground"> · {item.variante}</span> : null}
+                      </p>
                       <p className="text-xs text-muted-foreground">
                         {item.quantite} × {formatPrice(item.prix_unitaire)}
                       </p>
