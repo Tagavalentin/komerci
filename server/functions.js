@@ -10,6 +10,12 @@ const MAX_LINES = 40;
 const MAX_QTY = 99;
 const MAX_ORDERS = 10;
 
+// Les endpoints de paiement simulé (carte sandbox, Mobile Money) marquent les
+// commandes « payées » sans débit réel : ils ne doivent jamais tourner en
+// production, même si FEDAPAY_ENV est resté sur 'sandbox' par erreur.
+const paymentSimulationDisabled = () =>
+  process.env.FEDAPAY_ENV === 'live' || process.env.NODE_ENV === 'production';
+
 function jsonError(res, status, message) {
   return res.status(status).json({ error: message });
 }
@@ -364,7 +370,7 @@ export async function checkoutCart(req, res) {
       paiement_moyen: paiementALivraison ? 'a_la_livraison' : 'en_ligne',
     });
   } catch (error) {
-    jsonError(res, 500, error.message);
+    console.error('[komerci] fonction :', error); jsonError(res, 500, 'Erreur interne du serveur');
   }
 }
 
@@ -464,7 +470,7 @@ export async function initiatePayment(req, res) {
       sandbox: process.env.FEDAPAY_ENV !== 'live',
     });
   } catch (error) {
-    jsonError(res, 500, error.message);
+    console.error('[komerci] fonction :', error); jsonError(res, 500, 'Erreur interne du serveur');
   }
 }
 
@@ -479,8 +485,8 @@ export async function simulatePayment(req, res) {
   try {
     // Jamais en production : ce endpoint marque les commandes « payées » sans
     // débit réel, il est réservé au sandbox de développement.
-    if (process.env.FEDAPAY_ENV === 'live') {
-      return jsonError(res, 403, 'Le paiement simulé est désactivé en production.');
+    if (paymentSimulationDisabled()) {
+      return jsonError(res, 403, 'Le paiement simulé est désactivé.');
     }
     const user = await getUserOr401(req, res);
     if (!user) return;
@@ -539,7 +545,7 @@ export async function simulatePayment(req, res) {
       total: updated.reduce((sum, order) => sum + (Number(order.total) || 0), 0),
     });
   } catch (error) {
-    jsonError(res, 500, error.message);
+    console.error('[komerci] fonction :', error); jsonError(res, 500, 'Erreur interne du serveur');
   }
 }
 
@@ -563,7 +569,7 @@ function normalizeMomoPhone(raw) {
 // POST /api/functions/payMobileMoney
 export async function payMobileMoney(req, res) {
   try {
-    if (process.env.FEDAPAY_ENV === 'live') {
+    if (paymentSimulationDisabled()) {
       return jsonError(res, 503, 'Le paiement Mobile Money sera bientôt disponible.');
     }
     const user = await getUserOr401(req, res);
@@ -612,7 +618,7 @@ export async function payMobileMoney(req, res) {
       total: updated.reduce((sum, order) => sum + (Number(order.total) || 0), 0),
     });
   } catch (error) {
-    jsonError(res, 500, error.message);
+    console.error('[komerci] fonction :', error); jsonError(res, 500, 'Erreur interne du serveur');
   }
 }
 
@@ -696,7 +702,7 @@ export async function fedapayWebhook(req, res) {
     res.json({ received: true, paid: updated.length });
   } catch (error) {
     // 500 pour que FedaPay réessaie la livraison.
-    jsonError(res, 500, error.message);
+    console.error('[komerci] fonction :', error); jsonError(res, 500, 'Erreur interne du serveur');
   }
 }
 
@@ -759,7 +765,7 @@ export async function updateOrderStatus(req, res) {
     const email = await sendOrderStatusEmail(updated, statut);
     res.json({ order: updated, email });
   } catch (error) {
-    jsonError(res, 500, error.message);
+    console.error('[komerci] fonction :', error); jsonError(res, 500, 'Erreur interne du serveur');
   }
 }
 

@@ -28,7 +28,43 @@ const PORT = process.env.PORT || 3001;
 const APP_URL = (process.env.APP_URL || 'http://localhost:5173').replace(/\/+$/, '');
 
 app.disable('x-powered-by');
-app.set('trust proxy', true);
+// Une seule couche de proxy fiable (nginx/Vite) : au-delà, req.ip devient
+// falsifiable via X-Forwarded-For et le rate limiting est contournable.
+app.set('trust proxy', 1);
+
+// ---------------------------------------------------------------------------
+// Headers de sécurité + CORS restreint à l'origine de l'app
+// ---------------------------------------------------------------------------
+function allowedCorsOrigin(req) {
+  const origin = String(req.headers.origin || '');
+  if (!origin) return null;
+  try {
+    const o = new URL(origin).origin;
+    if (o === new URL(APP_URL).origin) return o;
+    // Origines locales acceptées en dev (Vite peut tourner sur un autre port).
+    if (['localhost', '127.0.0.1', '::1'].includes(new URL(o).hostname)) return o;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+app.use((req, res, next) => {
+  res.set('X-Content-Type-Options', 'nosniff');
+  res.set('X-Frame-Options', 'DENY');
+  res.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  const corsOrigin = allowedCorsOrigin(req);
+  if (corsOrigin) {
+    res.set('Access-Control-Allow-Origin', corsOrigin);
+    res.set('Vary', 'Origin');
+    res.set('Access-Control-Allow-Methods', 'GET,POST,PATCH,DELETE,OPTIONS');
+    res.set('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    res.set('Access-Control-Max-Age', '600');
+  }
+  if (req.method === 'OPTIONS') return res.sendStatus(204);
+  next();
+});
 
 // Body JSON en conservant le body brut (signature webhook FedaPay).
 app.use(express.json({
@@ -51,6 +87,7 @@ const registerLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 5 });    // r
 const mailLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 10 });       // emails sortants
 const uploadLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 60 });
 const paymentLimiter = rateLimit({ windowMs: 10 * 60 * 1000, max: 30 });
+const promoLimiter = rateLimit({ windowMs: 10 * 60 * 1000, max: 30 });
 const checkoutLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
   max: 30,
@@ -99,7 +136,7 @@ app.post('/api/auth/register', registerLimiter, async (req, res) => {
     });
     res.json({ success: true });
   } catch (e) {
-    err(res, 500, e.message);
+    console.error('[komerci-api]', e); err(res, 500, 'Erreur interne du serveur');
   }
 });
 
@@ -120,30 +157,33 @@ app.post('/api/auth/verify-otp', otpLimiter, async (req, res) => {
     const user = await findUserByEmail(email);
     await issueSession(res, user);
   } catch (e) {
-    err(res, 500, e.message);
+    console.error('[komerci-api]', e); err(res, 500, 'Erreur interne du serveur');
   }
 });
 
 app.post('/api/auth/resend-otp', mailLimiter, async (req, res) => {
+  // Répond toujours 200 : un 404 révélerait quels emails ont un compte.
   try {
     const email = String(req.body?.email || '').trim().toLowerCase();
     const user = await findUserByEmail(email);
-    if (!user) return err(res, 404, 'Compte introuvable');
-    const code = String(crypto.randomInt(100000, 999999));
-    await query(
-      `INSERT INTO otp_codes (email, code, attempts, expires_at)
-       VALUES (?, ?, 0, DATE_ADD(NOW(3), INTERVAL 10 MINUTE))
-       ON DUPLICATE KEY UPDATE code = VALUES(code), attempts = 0, expires_at = VALUES(expires_at)`,
-      [email, code],
-    );
-    await sendEmail({
-      to: email,
-      subject: 'Komerci — votre code de vérification',
-      text: `Votre code de vérification Komerci est : ${code} (valable 10 minutes).`,
-    });
+    if (user && !user.email_verified) {
+      const code = String(crypto.randomInt(100000, 999999));
+      await query(
+        `INSERT INTO otp_codes (email, code, attempts, expires_at)
+         VALUES (?, ?, 0, DATE_ADD(NOW(3), INTERVAL 10 MINUTE))
+         ON DUPLICATE KEY UPDATE code = VALUES(code), attempts = 0, expires_at = VALUES(expires_at)`,
+        [email, code],
+      );
+      await sendEmail({
+        to: email,
+        subject: 'Komerci — votre code de vérification',
+        text: `Votre code de vérification Komerci est : ${code} (valable 10 minutes).`,
+      });
+    }
     res.json({ success: true });
   } catch (e) {
-    err(res, 500, e.message);
+    console.error('[komerci-api] resend-otp :', e);
+    res.json({ success: true });
   }
 });
 
@@ -158,6 +198,11 @@ async function passwordLogin(req, res) {
     if (!user || !user.password_hash || !(await bcrypt.compare(password, user.password_hash))) {
       return err(res, 401, 'Email ou mot de passe incorrect');
     }
+    // Sans cette vérification, n'importe qui pourrait enregistrer l'email d'un
+    // tiers puis se connecter sans jamais prouver la possession de la boîte.
+    if (!user.email_verified) {
+      return err(res, 403, 'Veuillez d’abord vérifier votre adresse email avec le code reçu.');
+    }
     if (!user.is_active) return err(res, 403, 'Ce compte a été désactivé par l’administration');
     // Resynchronise le rôle admin si l'email est dans ADMIN_EMAILS.
     if (isAdminEmail(email) && user.role !== 'admin') {
@@ -166,7 +211,7 @@ async function passwordLogin(req, res) {
     }
     await issueSession(res, user);
   } catch (e) {
-    err(res, 500, e.message);
+    console.error('[komerci-api]', e); err(res, 500, 'Erreur interne du serveur');
   }
 }
 app.post('/api/apps/:appId/auth/login', authLimiter, passwordLogin);
@@ -200,7 +245,7 @@ app.patch('/api/auth/me', requireAuth, async (req, res) => {
     const fresh = await findUserById(req.user.id);
     res.json(publicUser(fresh));
   } catch (e) {
-    err(res, 500, e.message);
+    console.error('[komerci-api]', e); err(res, 500, 'Erreur interne du serveur');
   }
 });
 
@@ -249,7 +294,7 @@ app.post('/api/auth/reset-password', authLimiter, async (req, res) => {
     await query('DELETE FROM password_resets WHERE token_hash = ?', [tokenHash]);
     res.json({ success: true });
   } catch (e) {
-    err(res, 500, e.message);
+    console.error('[komerci-api]', e); err(res, 500, 'Erreur interne du serveur');
   }
 });
 
@@ -366,7 +411,7 @@ app.get('/api/auth/google/callback', async (req, res) => {
     const sep = returnTo.includes('?') ? '&' : '?';
     res.redirect(`${origin}${returnTo}${sep}access_token=${encodeURIComponent(accessToken)}`);
   } catch (e) {
-    fail(APP_URL, e.message);
+    fail(APP_URL, 'La connexion Google a échoué');
   }
 });
 
@@ -417,6 +462,18 @@ entityRouter.post('/:entity', requireAuth, ah(async (req, res) => {
   // Publier un produit nécessite un espace vendeur (ou admin).
   if (entity === 'Product' && req.user.role !== 'admin' && req.user.account_type !== 'vendeur') {
     return err(res, 403, 'Réservé aux vendeurs');
+  }
+  // Un seul avis par utilisateur et par produit (le client ne fait que
+  // masquer la duplication : la règle doit vivre côté serveur).
+  if (entity === 'ProductReview' && req.body?.product_id) {
+    const existing = await one(
+      `SELECT id FROM records
+       WHERE entity = 'ProductReview' AND created_by_id = ?
+         AND JSON_UNQUOTE(JSON_EXTRACT(data, '$.product_id')) = ?
+       LIMIT 1`,
+      [req.user.id, String(req.body.product_id)],
+    );
+    if (existing) return err(res, 409, 'Vous avez déjà publié un avis pour ce produit');
   }
   const record = await createRecord(entity, req.body || {}, req.user.id);
   res.status(201).json(record);
@@ -490,7 +547,7 @@ app.post('/api/functions/initiatePayment', requireAuth, paymentLimiter, initiate
 app.post('/api/functions/simulatePayment', requireAuth, paymentLimiter, simulatePayment);
 app.post('/api/functions/payMobileMoney', requireAuth, paymentLimiter, payMobileMoney);
 app.post('/api/functions/updateOrderStatus', requireAuth, updateOrderStatus);
-app.post('/api/functions/validatePromo', requireAuth, validatePromo);
+app.post('/api/functions/validatePromo', requireAuth, promoLimiter, validatePromo);
 app.post('/api/functions/fedapayWebhook', fedapayWebhook);
 
 // ---------------------------------------------------------------------------
@@ -509,11 +566,31 @@ const upload = multer({
 // Extensions acceptées : images raster uniquement (pas de SVG/HTML → pas de XSS stocké).
 const UPLOAD_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.avif']);
 
+// Détecte le vrai type d'image par ses magic bytes : une extension ou un
+// Content-Type falsifié ne suffit pas (un .html renommé .jpg serait sinon
+// servi aux visiteurs).
+function sniffImageKind(buffer) {
+  if (!buffer || buffer.length < 12) return null;
+  if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return 'jpeg';
+  if (buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47) return 'png';
+  if (buffer.subarray(0, 4).toString('ascii') === 'RIFF' && buffer.subarray(8, 12).toString('ascii') === 'WEBP') return 'webp';
+  const gif = buffer.subarray(0, 6).toString('ascii');
+  if (gif === 'GIF87a' || gif === 'GIF89a') return 'gif';
+  if (buffer.subarray(4, 8).toString('ascii') === 'ftyp') {
+    const brand = buffer.subarray(8, 12).toString('ascii');
+    if (brand === 'avif' || brand === 'avis') return 'avif';
+  }
+  return null;
+}
+
 app.post('/api/upload', requireAuth, uploadLimiter, upload.single('file'), (req, res) => {
   if (!req.file) return err(res, 400, 'Fichier manquant');
   const ext = path.extname(req.file.originalname || '').toLowerCase();
   if (!UPLOAD_EXTENSIONS.has(ext) || !String(req.file.mimetype || '').startsWith('image/')) {
     return err(res, 400, 'Seules les images (jpg, png, webp, gif, avif) sont acceptées');
+  }
+  if (!sniffImageKind(req.file.buffer)) {
+    return err(res, 400, "Le contenu du fichier n'est pas une image valide");
   }
   const name = `${Date.now()}-${crypto.randomBytes(6).toString('hex')}${ext}`;
   fs.writeFileSync(path.join(uploadsDir, name), req.file.buffer);
@@ -536,6 +613,15 @@ app.use((err, _req, res, _next) => {
 // ---------------------------------------------------------------------------
 
 async function main() {
+  // Sans secret JWT configurable, n'importe qui peut forger des tokens admin.
+  const jwtSecret = process.env.JWT_SECRET;
+  if (!jwtSecret || jwtSecret === 'dev-secret-change-me') {
+    if (process.env.NODE_ENV === 'production') {
+      console.error('[komerci-api] JWT_SECRET absent ou par défaut : refus de démarrer en production.');
+      process.exit(1);
+    }
+    console.warn('[komerci-api] JWT_SECRET absent : secret de développement utilisé.');
+  }
   await initDb();
   app.listen(PORT, () => {
     console.log(`[komerci-api] écoute sur http://localhost:${PORT}`);

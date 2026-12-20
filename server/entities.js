@@ -278,7 +278,11 @@ export async function queryEntity(entity, { filter = {}, sort, limit, skip = 0, 
     return { items };
   }
 
-  const limitNum = limit === undefined || limit === null ? null : Math.max(0, Math.floor(Number(limit)) || 0);
+  // Borne haute : sans limite explicite côté client, un LIMIT énorme
+  // renverrait la table entière (déni de service / scraping massif).
+  const limitNum = limit === undefined || limit === null
+    ? null
+    : Math.min(Math.max(0, Math.floor(Number(limit)) || 0), 1000);
   const skipNum = Math.max(0, Math.floor(Number(skip)) || 0);
 
   let sql = `SELECT * FROM records WHERE ${where} ${sortSql(sort)}`;
