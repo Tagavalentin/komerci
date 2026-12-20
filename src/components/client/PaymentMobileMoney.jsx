@@ -1,5 +1,5 @@
 // @ts-nocheck
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Loader2, Smartphone, ShieldCheck } from 'lucide-react';
 import { api } from '@/api/client';
 import { Button } from '@/components/ui/button';
@@ -7,18 +7,31 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { formatPrice } from '@/lib/format';
 
-const OPERATORS = [
-  { value: 'mtn', label: 'MTN MoMo', hint: '90, 92, 93…' },
-  { value: 'orange', label: 'Orange Money', hint: '97, 98…' },
+const FALLBACK_OPERATORS = [
+  { value: 'mtn', label: 'MTN MoMo' },
+  { value: 'orange', label: 'Orange Money' },
 ];
 
-// Paiement Mobile Money (sandbox) : simule une demande de paiement USSD.
-// En production, ce flux sera branché sur un agrégateur (FedaPay, MTN MoMo API).
+// Paiement Mobile Money : avec une clé FedaPay configurée, la demande part
+// réellement vers l'opérateur (Moov / TogoCom au Togo) ; sinon simulation.
 export default function PaymentMobileMoney({ references, total, onPaid }) {
-  const [operateur, setOperateur] = useState('mtn');
+  const [operateur, setOperateur] = useState('');
   const [telephone, setTelephone] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
+  const [settings, setSettings] = useState(null);
+
+  useEffect(() => {
+    api.app.getPublicSettings()
+      .then((data) => setSettings(data?.public_settings || null))
+      .catch(() => setSettings(null));
+  }, []);
+
+  const mode = settings?.mobile_money || 'sandbox';
+  const operators = settings?.mobile_money_operators?.length
+    ? settings.mobile_money_operators
+    : FALLBACK_OPERATORS;
+  const current = operators.find((op) => op.value === operateur) || operators[0];
 
   async function handlePay(event) {
     event.preventDefault();
@@ -27,7 +40,7 @@ export default function PaymentMobileMoney({ references, total, onPaid }) {
     try {
       const response = await api.functions.invoke('payMobileMoney', {
         references,
-        operateur,
+        operateur: current.value,
         telephone,
       });
       onPaid(response);
@@ -44,30 +57,31 @@ export default function PaymentMobileMoney({ references, total, onPaid }) {
         <Smartphone className="h-4 w-4 text-accent" />
         <h2 className="font-heading text-lg leading-none">Mobile Money</h2>
         <span className="ml-auto rounded-full bg-accent/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-accent">
-          Sandbox
+          {mode === 'fedapay' ? 'Mobile Money' : 'Sandbox'}
         </span>
       </div>
       <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-        Paie avec MTN MoMo ou Orange Money : tu recevras une demande de confirmation sur ton téléphone.
+        {mode === 'fedapay'
+          ? 'Paie avec ton Mobile Money : tu recevras une demande de confirmation sur ton téléphone.'
+          : 'Paie avec MTN MoMo ou Orange Money : tu recevras une demande de confirmation sur ton téléphone.'}
       </p>
 
       <div className="mt-4 space-y-3">
         <div className="space-y-1.5">
           <Label>Opérateur</Label>
           <div className="grid grid-cols-2 gap-2">
-            {OPERATORS.map((op) => (
+            {operators.map((op) => (
               <button
                 key={op.value}
                 type="button"
                 onClick={() => setOperateur(op.value)}
                 className={`rounded-xl border px-3 py-2.5 text-left text-sm transition-colors ${
-                  operateur === op.value
+                  current.value === op.value
                     ? 'border-accent bg-accent/5 font-semibold text-foreground'
                     : 'border-border text-muted-foreground hover:border-accent/50'
                 }`}
               >
                 <span className="block">{op.label}</span>
-                <span className="block text-[11px] font-normal text-muted-foreground">{op.hint}</span>
               </button>
             ))}
           </div>
@@ -91,9 +105,11 @@ export default function PaymentMobileMoney({ references, total, onPaid }) {
         {sending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ShieldCheck className="mr-2 h-4 w-4" />}
         Payer {formatPrice(total)}
       </Button>
-      <p className="mt-2 text-center text-[11px] text-muted-foreground">
-        Mode test : aucune demande USSD réelle n'est envoyée.
-      </p>
+      {mode === 'sandbox' && (
+        <p className="mt-2 text-center text-[11px] text-muted-foreground">
+          Mode test : aucune demande USSD réelle n'est envoyée.
+        </p>
+      )}
     </form>
   );
 }

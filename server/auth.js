@@ -12,7 +12,9 @@ export function isAdminEmail(email) {
 
 export function signToken(user) {
   return jwt.sign(
-    { sub: user.id, email: user.email, role: user.role === 'admin' ? 'admin' : 'user' },
+    // tv = token_version : incrémenté au changement de mot de passe pour
+    // révoquer tous les tokens déjà émis.
+    { sub: user.id, email: user.email, role: user.role === 'admin' ? 'admin' : 'user', tv: user.token_version || 0 },
     JWT_SECRET,
     { expiresIn: '30d' },
   );
@@ -53,8 +55,8 @@ export async function requireAuth(req, res, next) {
   try {
     const payload = jwt.verify(token, JWT_SECRET);
     const user = await findUserById(payload.sub);
-    if (!user || !user.is_active) {
-      return res.status(401).json({ error: 'Compte introuvable ou désactivé' });
+    if (!user || !user.is_active || (payload.tv || 0) !== (user.token_version || 0)) {
+      return res.status(401).json({ error: 'Compte introuvable ou session révoquée' });
     }
     req.user = publicUser(user);
     req.userRow = user;
@@ -75,7 +77,7 @@ export function optionalAuth(req, res, next) {
   jwt.verify(token, JWT_SECRET, async (err, payload) => {
     if (!err && payload?.sub) {
       const user = await findUserById(payload.sub).catch(() => null);
-      if (user && user.is_active) {
+      if (user && user.is_active && (payload.tv || 0) === (user.token_version || 0)) {
         req.user = publicUser(user);
         req.userRow = user;
       }
