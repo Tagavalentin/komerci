@@ -12,7 +12,7 @@ const getAppParams = () => {
 		clearStoredAccessToken();
 	}
 	return {
-		// Identifiant factice au format App (24 hex) : certaines pages
+		// Identifiant factice au format hex (24 caractères) : certaines pages
 		// (flux MFA) valident ce format pour construire des URLs /api/apps/<id>/…
 		appId: import.meta.env.VITE_APP_ID || 'a1b2c3d4e5f60718293a4b5c',
 		token: !isNode ? window.localStorage.getItem('token') : null,

@@ -4,8 +4,8 @@ import { query, one } from './db.js';
 export const newId = () => crypto.randomUUID();
 
 // ---------------------------------------------------------------------------
-// Couche "records" : stockage générique des entités (équivalent des entities
-// App) dans la table `records`, avec le JSON complet dans `data`.
+// Couche "records" : stockage générique des entités dans la table `records`,
+// avec le JSON complet dans `data`.
 // ---------------------------------------------------------------------------
 
 function parseData(row) {
@@ -308,7 +308,7 @@ export async function findRecords(entity, filter = {}) {
 }
 
 // ---------------------------------------------------------------------------
-// Règles d'accès (équivalent des "rls" des entities App)
+// Règles d'accès (équivalent des "rls" des entities)
 // ---------------------------------------------------------------------------
 
 export const ENTITIES = {

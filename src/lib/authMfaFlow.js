@@ -133,7 +133,7 @@ export async function loadSignInOptions() {
 // factor management. Returns to this app's /mfa page when MFA is needed.
 export async function signInWithProvider(provider, returnTo, { manage = false } = {}) {
   const info = await loadSignInOptions();
-  // Enterprise SSO sign-in is exempt from App MFA; only managing factors asks for it.
+  // Enterprise SSO sign-in is exempt from MFA; only managing factors asks for it.
   if (!manage && (info.auth_config?.mfa_policy !== 'required' || provider === 'sso')) {
     return api.auth.loginWithProvider(provider, returnTo);
   }

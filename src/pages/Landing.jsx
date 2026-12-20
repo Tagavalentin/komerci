@@ -8,8 +8,7 @@ import { useAuth } from '@/lib/AuthContext';
 import { homeRouteFor } from '@/lib/homeRoute';
 import Brand from '@/components/layout/Brand';
 
-const HERO =
-  'https://media.app.com/images/public/6ae483de3b2c1a317318c9e3/d1215ba35_generated_image.png';
+const HERO = '/images/hero-marketplace.jpg';
 
 const FEATURES = [
   {
