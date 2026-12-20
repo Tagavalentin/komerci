@@ -1,5 +1,4 @@
 const WIX_MEDIA_HOSTS = {
-  "media.app.com": "/images/public/",
   "static.wixstatic.com": "/media/",
 }
 

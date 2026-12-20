@@ -37,8 +37,5 @@ dist-ssr
 .env
 .vite
 
-# Local link to a App app, written by `app link`
-app/.app.jsonc
-
 # Uploads locaux
 server/uploads/
